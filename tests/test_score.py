@@ -24,7 +24,9 @@ def test_rating_thresholds(rating, pts):
     assert score(lead(rating=rating), NONE, rules) == pts
 
 
-@pytest.mark.parametrize("site_type,pts", [("linkpage", 20), ("social", 15), ("messenger", 15), ("aggregator", 0), ("none", 0)])
+@pytest.mark.parametrize("site_type,pts", [
+    ("linkpage", 20), ("social", 15), ("messenger", 15), ("aggregator", 0), ("none", 0),
+])
 def test_readiness_by_site_type(site_type, pts):
     assert score(lead(), Qualification(True, site_type, ""), rules) == pts
 

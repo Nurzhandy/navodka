@@ -83,7 +83,9 @@ def check_budget(jobs: list[Job], settings: Settings) -> str:
     return f"Запрос до {total} мест ≈ ${total / 1000 * settings.price_per_1000:.2f}"
 
 
-def process(raw_items: list[dict[str, Any]], niche: str, rules: Rules, today: date, summary: Summary) -> list[list[Any]]:
+def process(
+    raw_items: list[dict[str, Any]], niche: str, rules: Rules, today: date, summary: Summary
+) -> list[list[Any]]:
     summary.found += len(raw_items)
     leads = [lead for lead in map(normalize, raw_items) if lead]
     summary.broken += len(raw_items) - len(leads)
