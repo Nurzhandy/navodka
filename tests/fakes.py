@@ -85,3 +85,20 @@ class FakeWorksheet:
         self.append_kwargs = {"value_input_option": value_input_option, "insert_data_option": insert_data_option}
         convert = _sheets_user_entered if value_input_option == "USER_ENTERED" else str
         self.values.extend([[convert(c) for c in r] for r in rows])
+
+
+GOOD_HTML = ('<html><head><meta name="viewport" content="width=device-width"></head>'
+             '<body>© 2025</body></html>')
+
+
+def fake_fetch(pages):
+    """Fetch для аудита сайтов: {url: Page | Exception}; неизвестный URL — не открывается."""
+    from leadgen.site_audit import Unreachable
+
+    def fetch(url):
+        page = pages.get(url, Unreachable(url))
+        if isinstance(page, BaseException):
+            raise page
+        return page
+
+    return fetch
