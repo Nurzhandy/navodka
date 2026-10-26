@@ -2,6 +2,7 @@ apify-client>=3.3,<4
 gspread>=6.0,<7
 google-auth>=2.29
 pyyaml>=6.0
+requests>=2.31,<3
 python-dotenv>=1.0
 pytest>=8.0
 ruff>=0.5

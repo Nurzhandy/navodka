@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from leadgen.config import ConfigError, load_rules, load_settings
+from leadgen.config import AuditRules, ConfigError, load_rules, load_settings
 
 
 def test_load_rules_reads_repo_file():
@@ -46,3 +48,22 @@ def test_load_settings_reads_dotenv_from_cwd_only(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert load_settings().default_limit == 77
     monkeypatch.delenv("DEFAULT_LIMIT", raising=False)
+
+
+def test_load_rules_reads_audit_section():
+    a = load_rules("rules.yaml").audit
+    assert (a.timeout, a.workers, a.old_copyright_years) == (10, 16, 3)
+    assert a.points == {"dead": 20, "no_mobile": 20, "no_https": 10, "old_copyright": 5}
+
+
+def test_rules_without_audit_section_use_defaults(tmp_path):
+    text = Path("rules.yaml").read_text(encoding="utf-8").split("\naudit:")[0]
+    (tmp_path / "r.yaml").write_text(text, encoding="utf-8")
+    assert load_rules(tmp_path / "r.yaml").audit == AuditRules()
+
+
+def test_network_is_blocked_in_tests():
+    import requests
+
+    with pytest.raises(RuntimeError, match="сеть"):
+        requests.get("https://example.com")

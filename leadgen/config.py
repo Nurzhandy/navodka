@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import yaml
@@ -58,6 +58,28 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     return Settings(**values)
 
 
+def _audit_points() -> dict[str, int]:
+    return {"dead": 20, "no_mobile": 20, "no_https": 10, "old_copyright": 5}
+
+
+@dataclass
+class AuditRules:
+    timeout: float = 10
+    workers: int = 16
+    old_copyright_years: int = 3
+    points: dict[str, int] = field(default_factory=_audit_points)
+
+
+def _audit(data: dict) -> AuditRules:
+    d = AuditRules()
+    return AuditRules(
+        timeout=float(data.get("timeout", d.timeout)),
+        workers=int(data.get("workers", d.workers)),
+        old_copyright_years=int(data.get("old_copyright_years", d.old_copyright_years)),
+        points={**d.points, **{k: int(v) for k, v in (data.get("points") or {}).items()}},
+    )
+
+
 @dataclass
 class Rules:
     domains: dict[str, dict[str, str]]
@@ -66,6 +88,7 @@ class Rules:
     readiness_points: dict[str, int]
     contact_points: dict[str, int]
     max_branches: int
+    audit: AuditRules = field(default_factory=AuditRules)
 
 
 def load_rules(path: str | Path = "rules.yaml") -> Rules:
@@ -77,4 +100,5 @@ def load_rules(path: str | Path = "rules.yaml") -> Rules:
         readiness_points=dict(data["readiness_points"]),
         contact_points=dict(data["contact_points"]),
         max_branches=int(data["max_branches"]),
+        audit=_audit(data.get("audit") or {}),  # старый rules.yaml без секции — значения по умолчанию
     )
