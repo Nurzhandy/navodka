@@ -1,0 +1,130 @@
+"""Единая модель лида и нормализация сырых карточек 2ГИС."""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlparse
+
+log = logging.getLogger(__name__)
+
+_WHATSAPP_HOSTS = ("wa.me", "api.whatsapp.com")
+_MOBILE_PREFIXES = ("70", "74", "75", "76", "77")
+
+
+@dataclass
+class Lead:
+    place_id: str
+    org_id: str | None
+    name: str
+    category: str
+    city: str
+    address: str
+    phones: list[str]
+    urls: list[str]
+    socials: dict[str, str]
+    whatsapp: str | None
+    instagram: str | None
+    rating: float | None
+    reviews: int
+    twogis_url: str
+
+
+def host_of(url: str) -> str | None:
+    url = (url or "").strip()
+    if not url:
+        return None
+    if "://" not in url:
+        url = "https://" + url
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return None
+    for prefix in ("www.", "m."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+    return host if "." in host else None
+
+
+def host_matches(host: str | None, domain: str) -> bool:
+    return host is not None and (host == domain or host.endswith("." + domain))
+
+
+def mobile_whatsapp(phone: str) -> str | None:
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) == 11 and digits.startswith("8"):
+        digits = "7" + digits[1:]
+    # мобильные коды КЗ: 70x, 74x, 75x, 76x, 77x; городские — 71x, 72x (727 Алматы, 7172 Астана)
+    if len(digits) == 11 and digits[0] == "7" and digits[1:3] in _MOBILE_PREFIXES:
+        return f"https://wa.me/{digits}"
+    return None
+
+
+def _str(value: Any) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _rating(value: Any) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _reviews(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _unique(values: list[Any]) -> list[str]:
+    out: list[str] = []
+    for v in values:
+        s = _str(v)
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def normalize(raw: dict[str, Any]) -> Lead | None:
+    place_id, name = _str(raw.get("placeId")), _str(raw.get("name"))
+    if not place_id or not name:
+        log.warning("Пропущена карточка без placeId или названия: %s", raw.get("name") or raw.get("placeId"))
+        return None
+
+    urls = _unique([raw.get("website"), *(raw.get("websites") or [])])
+    phones = _unique(raw.get("phones") or [raw.get("phone")])
+    socials = {
+        _str(p.get("type")).lower(): _str(p.get("url"))
+        for p in raw.get("socialProfiles") or []
+        if isinstance(p, dict) and p.get("type") and p.get("url")
+    }
+
+    instagram = socials.get("instagram") or next(
+        (u for u in urls if host_matches(host_of(u), "instagram.com")), None
+    )
+    whatsapp = (
+        socials.get("whatsapp")
+        or next((u for u in urls if any(host_matches(host_of(u), h) for h in _WHATSAPP_HOSTS)), None)
+        or next((w for w in map(mobile_whatsapp, phones) if w), None)
+    )
+
+    return Lead(
+        place_id=place_id,
+        org_id=_str(raw.get("organizationId")) or None,
+        name=name,
+        category=_str(raw.get("categoryPrimary")) or next(iter(_unique(raw.get("categories") or [])), ""),
+        city=_str(raw.get("city")),
+        address=_str(raw.get("address")),
+        phones=phones,
+        urls=urls,
+        socials=socials,
+        whatsapp=whatsapp,
+        instagram=instagram,
+        rating=_rating(raw.get("rating")),
+        reviews=_reviews(raw.get("reviewCount")),
+        twogis_url=_str(raw.get("url")),
+    )
