@@ -3,7 +3,8 @@ from collections import Counter
 import pytest
 
 from leadgen.config import load_rules
-from leadgen.qualify import Qualification, branch_counts, classify_url, qualify
+from leadgen.qualify import Qualification, apply_audit, branch_counts, classify_url, qualify, real_urls
+from leadgen.site_audit import Audit
 from tests.factories import lead
 
 rules = load_rules("rules.yaml")
@@ -100,3 +101,37 @@ def test_real_almaty_sample():
         "70000001065539662": "Нет сайта",
         "70000001044298186": "Нет сайта",
     }
+
+
+REAL = Qualification(False, "real", "Сайт есть")
+BAD = Audit("http://x.kz", "bad", ("no_mobile", "old_copyright"), ("нет мобильной версии", "© 2017"))
+
+
+def test_real_urls_skip_socials():
+    assert real_urls(lead(urls=["http://drbabur.kz", "http://www.tiktok.com/@dr.babur"]), rules) == ["http://drbabur.kz"]
+
+
+def test_bad_site_becomes_lead():
+    q = apply_audit(REAL, lead(urls=["http://x.kz"]), {"http://x.kz": BAD}, rules)
+    assert q == Qualification(True, "bad_site", "Плохой сайт: нет мобильной версии, © 2017",
+                              site="http://x.kz", signals=("no_mobile", "old_copyright"))
+
+
+def test_one_good_site_is_not_lead():
+    audits = {"http://x.kz": BAD, "http://y.kz": Audit("http://y.kz", "good")}
+    assert apply_audit(REAL, lead(urls=["http://x.kz", "http://y.kz"]), audits, rules) == REAL
+
+
+def test_unknown_is_unchecked():
+    audits = {"http://x.kz": BAD, "http://y.kz": Audit("http://y.kz", "unknown")}
+    q = apply_audit(REAL, lead(urls=["http://x.kz", "http://y.kz"]), audits, rules)
+    assert q == Qualification(False, "unchecked", "Сайт не проверен")
+
+
+def test_missing_audit_is_unchecked():
+    assert apply_audit(REAL, lead(urls=["http://x.kz"]), {}, rules).site_type == "unchecked"
+
+
+def test_non_real_untouched():
+    q = Qualification(True, "social", "Вместо сайта Instagram")
+    assert apply_audit(q, lead(urls=["https://instagram.com/x"]), {}, rules) is q

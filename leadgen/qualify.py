@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from leadgen.config import Rules
 from leadgen.models import Lead, host_matches, host_of
+from leadgen.site_audit import Audit
 
 # какой тип «не-сайта» показываем, если их несколько: самый явный сигнал — первым
 _PRIORITY = ("linkpage", "social", "messenger", "aggregator")
@@ -15,8 +16,10 @@ _PRIORITY = ("linkpage", "social", "messenger", "aggregator")
 @dataclass
 class Qualification:
     is_lead: bool
-    site_type: str  # none | social | messenger | linkpage | aggregator | real | chain
+    site_type: str  # none | social | messenger | linkpage | aggregator | real | chain | bad_site | unchecked
     reason: str
+    site: str = ""  # для bad_site: адрес проверенного сайта
+    signals: tuple[str, ...] = ()  # для bad_site: проблемы сайта (site_audit)
 
 
 def classify_url(url: str, rules: Rules) -> tuple[str, str] | None:
@@ -51,3 +54,21 @@ def qualify(lead: Lead, branches: Counter[str], rules: Rules) -> Qualification:
             return Qualification(True, site_type, "Только карточка на агрегаторе")
         return Qualification(True, site_type, f"Вместо сайта {label}")
     return Qualification(True, "none", "Нет сайта")
+
+
+def real_urls(lead: Lead, rules: Rules) -> list[str]:
+    return [u for u in lead.urls if (c := classify_url(u, rules)) and c[0] == "real"]
+
+
+def apply_audit(q: Qualification, lead: Lead, audits: dict[str, Audit], rules: Rules) -> Qualification:
+    """Бизнес с настоящим сайтом — лид, только если все его сайты плохие."""
+    if q.site_type != "real":
+        return q
+    results = [audits.get(u) or Audit(u, "unknown") for u in real_urls(lead, rules)]
+    if any(a.verdict == "good" for a in results):
+        return q
+    if results and all(a.verdict == "bad" for a in results):
+        first = results[0]
+        return Qualification(True, "bad_site", "Плохой сайт: " + ", ".join(first.labels),
+                             site=first.url, signals=first.signals)
+    return Qualification(False, "unchecked", "Сайт не проверен")
