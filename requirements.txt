@@ -1,0 +1,7 @@
+apify-client>=1.7
+gspread>=6.0
+google-auth>=2.29
+pyyaml>=6.0
+python-dotenv>=1.0
+pytest>=8.0
+ruff>=0.5

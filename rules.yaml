@@ -1,0 +1,47 @@
+# Домены, которые НЕ считаются нормальным сайтом. Формат: домен: отображаемое имя.
+# Поддомены учитываются автоматически (m.instagram.com → instagram.com).
+domains:
+  social:
+    instagram.com: Instagram
+    facebook.com: Facebook
+    vk.com: ВКонтакте
+    tiktok.com: TikTok
+    ok.ru: Одноклассники
+  messenger:
+    wa.me: WhatsApp
+    api.whatsapp.com: WhatsApp
+    whatsapp.com: WhatsApp
+    t.me: Telegram
+  linkpage:
+    taplink.cc: Taplink
+    taplink.ws: Taplink
+    taplink.at: Taplink
+    linktr.ee: Linktree
+    hipolink.me: Hipolink
+    hipolink.net: Hipolink
+    msha.ke: Mssg.me
+    mssg.me: Mssg.me
+  aggregator:
+    2gis.kz: 2ГИС
+    2gis.ru: 2ГИС
+    yandex.kz: Яндекс
+    yandex.ru: Яндекс
+    olx.kz: OLX
+    kaspi.kz: Kaspi
+    satu.kz: Satu
+    google.com: Google
+
+# Балл 0–100. Пары [минимум, баллы], сверху вниз.
+reviews_points: [[200, 50], [50, 40], [10, 25], [1, 10]]
+rating_points: [[4.5, 15], [4.0, 10], [3.5, 5]]
+readiness_points:
+  linkpage: 20
+  social: 15
+  messenger: 15
+  socials_in_card: 10
+contact_points:
+  whatsapp: 15
+  phone: 8
+
+# Больше стольких филиалов одной организации в выдаче — это сеть, не лид.
+max_branches: 3
