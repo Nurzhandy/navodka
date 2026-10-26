@@ -1,0 +1,8 @@
+# Скопируй в batch.yaml и запусти: python run.py --batch batch.yaml
+# limit — максимум мест на каждую нишу (по умолчанию DEFAULT_LIMIT из .env)
+- city: Алматы
+  niches: [стоматология, салон красоты, автосервис]
+  limit: 100
+- city: Астана
+  niches: [стоматология, салон красоты, автосервис]
+  limit: 100

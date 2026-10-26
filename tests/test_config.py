@@ -34,3 +34,15 @@ def test_require_lists_missing_env_names():
 
 def test_require_passes_when_set():
     load_settings({"APIFY_TOKEN": "t"}).require("apify_token")
+
+
+def test_load_settings_reads_dotenv_from_cwd_only(tmp_path, monkeypatch):
+    monkeypatch.delenv("DEFAULT_LIMIT", raising=False)
+    (tmp_path / ".env").write_text("DEFAULT_LIMIT=77\n", encoding="utf-8")
+    sub = tmp_path / "other"
+    sub.mkdir()
+    monkeypatch.chdir(sub)
+    assert load_settings().default_limit == 200   # .env родительской папки не подхватывается
+    monkeypatch.chdir(tmp_path)
+    assert load_settings().default_limit == 77
+    monkeypatch.delenv("DEFAULT_LIMIT", raising=False)

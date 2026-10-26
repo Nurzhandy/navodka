@@ -45,7 +45,7 @@ class Settings:
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if env is None:
-        load_dotenv()
+        load_dotenv(Path.cwd() / ".env")  # только из папки запуска, без поиска вверх
         env = os.environ
     values = {}
     for f in fields(Settings):

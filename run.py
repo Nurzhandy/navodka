@@ -1,0 +1,172 @@
+"""Поиск бизнесов без нормального сайта в 2ГИС → Google Таблица.
+
+    python run.py --city Алматы --niche "стоматология" [--limit 200]
+    python run.py --batch batch.yaml
+    python run.py --upload out/leads_....csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from leadgen.config import ConfigError, Rules, Settings, load_rules, load_settings
+from leadgen.models import normalize
+from leadgen.qualify import branch_counts, qualify
+from leadgen.score import score
+from leadgen.sheets import append_leads, open_worksheet, read_csv, save_csv, to_row
+from leadgen.sources.twogis_apify import SourceError, fetch_places
+
+
+@dataclass
+class Job:
+    city: str
+    niche: str
+    limit: int
+
+
+@dataclass
+class Summary:
+    found: int = 0
+    leads: int = 0
+    real_site: int = 0
+    chains: int = 0
+    broken: int = 0
+    added: int = 0
+    duplicates: int = 0
+
+    def format(self) -> str:
+        return (
+            f"Найдено {self.found} → лидов {self.leads} "
+            f"(отсеяно: сайт есть {self.real_site}, сети {self.chains}, битые {self.broken}) "
+            f"→ новых в таблице {self.added}, дублей {self.duplicates}"
+        )
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Парсер лидов из 2ГИС: бизнесы без нормального сайта.")
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--city", help="город, например Алматы")
+    mode.add_argument("--batch", help="YAML со списком {city, niches, limit}")
+    mode.add_argument("--upload", help="догрузить сохранённый CSV в таблицу")
+    p.add_argument("--niche", help="ниша/запрос, например «стоматология»")
+    p.add_argument("--limit", type=int, help="максимум мест на запрос")
+    args = p.parse_args(argv)
+    if args.city and not args.niche:
+        p.error("--city требует --niche")
+    return args
+
+
+def load_jobs(args: argparse.Namespace, settings: Settings) -> list[Job]:
+    default = args.limit or settings.default_limit
+    if args.city:
+        return [Job(args.city, args.niche, default)]
+    entries = yaml.safe_load(Path(args.batch).read_text(encoding="utf-8")) or []
+    return [
+        Job(e["city"], niche, int(e.get("limit") or default))
+        for e in entries
+        for niche in e["niches"]
+    ]
+
+
+def check_budget(jobs: list[Job], settings: Settings) -> str:
+    total = sum(j.limit for j in jobs)
+    if total > settings.max_places_per_run:
+        raise ConfigError(f"Лимит {total} мест больше MAX_PLACES_PER_RUN={settings.max_places_per_run}")
+    return f"Запрос до {total} мест ≈ ${total / 1000 * settings.price_per_1000:.2f}"
+
+
+def process(raw_items: list[dict[str, Any]], niche: str, rules: Rules, today: date, summary: Summary) -> list[list[Any]]:
+    summary.found += len(raw_items)
+    leads = [lead for lead in map(normalize, raw_items) if lead]
+    summary.broken += len(raw_items) - len(leads)
+    branches = branch_counts(leads)
+    rows = []
+    for lead in leads:
+        q = qualify(lead, branches, rules)
+        if q.is_lead:
+            summary.leads += 1
+            rows.append(to_row(lead, q, score(lead, q, rules), niche, today))
+        elif q.site_type == "chain":
+            summary.chains += 1
+        else:
+            summary.real_site += 1
+    return rows
+
+
+def _write(rows: list[list[Any]], settings: Settings, worksheet: Any, now: datetime, summary: Summary) -> int:
+    if not rows:
+        return 0
+    try:
+        ws = worksheet if worksheet is not None else open_worksheet(settings)
+        result = append_leads(ws, rows)
+    except Exception as e:  # любой сбой Google не должен терять оплаченные данные
+        path = save_csv(rows, Path("out"), now)
+        print(f"Таблица недоступна: {e}. Лиды сохранены в {path}. Догрузить: python run.py --upload {path}")
+        return 1
+    summary.added += result.added
+    summary.duplicates += result.duplicates
+    return 0
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    client: Any = None,
+    worksheet: Any = None,
+    today: date | None = None,
+    now: datetime | None = None,
+) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    now = now or datetime.now()
+    today = today or now.date()
+    summary = Summary()
+    try:
+        settings = load_settings()
+        if worksheet is None:
+            settings.require("sheet_id")
+
+        if args.upload:
+            code = _write(read_csv(Path(args.upload)), settings, worksheet, now, summary)
+            print(f"Догружено: новых в таблице {summary.added}, дублей {summary.duplicates}")
+            return code
+
+        settings.require("apify_token")
+        jobs = load_jobs(args, settings)
+        print(check_budget(jobs, settings))
+        rules = load_rules()
+        if client is None:
+            from apify_client import ApifyClient
+
+            client = ApifyClient(settings.apify_token)
+    except ConfigError as e:
+        print(f"Ошибка настройки: {e}")
+        return 1
+
+    rows: list[list[Any]] = []
+    failed = False
+    for job in jobs:
+        print(f"→ {job.city} / {job.niche} (до {job.limit})")
+        try:
+            items = fetch_places(client, settings.actor_id, job.city, job.niche, job.limit)
+        except SourceError as e:
+            print(f"Ошибка источника: {e}")
+            failed = True
+            continue
+        rows += process(items, job.niche, rules, today, summary)
+
+    code = _write(rows, settings, worksheet, now, summary)
+    print(summary.format())
+    return 1 if failed or code else 0
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    sys.exit(main())
