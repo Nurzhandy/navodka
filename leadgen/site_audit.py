@@ -25,6 +25,9 @@ _GONE = {404, 410}
 _VIEWPORT = re.compile(r"<meta\b[^>]*\bname\s*=\s*[\"']?viewport\b", re.IGNORECASE)
 _COPYRIGHT = re.compile(r"©|&copy;|&#169;|copyright", re.IGNORECASE)
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+# копирайт ищем только в видимом тексте: в скриптах/стилях лицензии библиотек и цвета вида #2019ff
+_HIDDEN = re.compile(r"<(script|style)\b.*?</\1\s*>|<!--.*?-->", re.IGNORECASE | re.DOTALL)
+_TAG = re.compile(r"<[^>]*>")
 _MAX_BODY = 1_000_000
 _HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -71,10 +74,11 @@ def _dead(url: str) -> Audit:
 
 
 def _copyright_year(html: str, year: int) -> int | None:
+    text = _TAG.sub(" ", _HIDDEN.sub(" ", html))
     years = [
         int(y)
-        for m in _COPYRIGHT.finditer(html)
-        for y in _YEAR.findall(html, m.end(), m.end() + 60)
+        for m in _COPYRIGHT.finditer(text)
+        for y in _YEAR.findall(text, m.end(), m.end() + 60)
         if 1990 <= int(y) <= year
     ]
     return max(years, default=None)
@@ -95,10 +99,9 @@ def check_site(url: str, fetch: Fetch, year: int, rules: AuditRules) -> Audit:
             page = fetch(_with_scheme(url, "http"))
         except (BadCert, Unreachable):
             return _dead(url)
+    # решает, где сайт в итоге открылся: http://www → https://без www — HTTPS у сайта есть
+    if page.final_url.lower().startswith("http://"):
         flag("no_https")
-    else:
-        if page.final_url.lower().startswith("http://"):
-            flag("no_https")
 
     if page.status in _GONE or (page.status >= 500 and page.status not in _BLOCKED):
         return _dead(url)

@@ -60,6 +60,13 @@ def test_https_unreachable_http_works():
     assert a.signals == ("no_https",)
 
 
+def test_http_redirecting_to_https_has_https():
+    # https://www.x.kz без сертификата, но http://www.x.kz уводит на https://x.kz — HTTPS у сайта есть
+    a = check("http://www.x.kz", {"https://www.x.kz": BadCert("cert"),
+                                  "http://www.x.kz": Page(200, "https://x.kz/", GOOD_HTML)})
+    assert a.verdict == "good"
+
+
 def test_https_redirects_to_http():
     a = check("https://x.kz", {"https://x.kz": Page(200, "http://x.kz/", GOOD_HTML)})
     assert a.signals == ("no_https",)
@@ -103,6 +110,19 @@ def test_old_copyright(footer, label):
 def test_fresh_or_missing_copyright_no_signal(footer):
     a = check("https://x.kz", {"https://x.kz": Page(200, "https://x.kz", html(VIEWPORT, footer))})
     assert a.signals == ()
+
+
+def test_copyright_in_scripts_styles_and_attributes_ignored():
+    head = VIEWPORT + "<style>.copyright{color:#2019ff}</style><script>/* Copyright 2013 Twitter */</script>"
+    body = '<!-- © 2012 шаблон --><div class="copyright 2016"></div><p>Клиника</p>'
+    a = check("https://x.kz", {"https://x.kz": Page(200, "https://x.kz", html(head, body))})
+    assert a.signals == ()
+
+
+def test_copyright_split_by_tags():
+    page = html(VIEWPORT, "<p>©<strong> 2017</strong></p>")
+    a = check("https://x.kz", {"https://x.kz": Page(200, "https://x.kz", page)})
+    assert a.labels == ("© 2017",)
 
 
 def test_non_html_skips_content_checks():
