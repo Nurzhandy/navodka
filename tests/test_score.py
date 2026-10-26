@@ -51,3 +51,19 @@ def test_no_contacts_minimal():
 def test_max_is_100():
     best = lead(reviews=500, rating=5.0, whatsapp="https://wa.me/77011234567")
     assert score(best, Qualification(True, "linkpage", ""), rules) == 100
+
+
+def test_bad_site_readiness_is_max_of_signals():
+    q = Qualification(True, "bad_site", "x", site="http://x.kz", signals=("no_https", "old_copyright"))
+    assert score(lead(), q, rules) == 10
+
+
+def test_bad_site_ignores_socials_in_card_bonus():
+    q = Qualification(True, "bad_site", "x", site="http://x.kz", signals=("old_copyright",))
+    assert score(lead(instagram="https://instagram.com/x"), q, rules) == 5
+
+
+def test_bad_site_example_is_100():
+    q = Qualification(True, "bad_site", "x", site="http://x.kz", signals=("no_mobile",))
+    lead_ = lead(reviews=954, rating=4.8, whatsapp="https://wa.me/77011234567")
+    assert score(lead_, q, rules) == 100

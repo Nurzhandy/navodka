@@ -37,7 +37,7 @@ def to_row(lead: Lead, q: Qualification, score: int, niche: str, found: date) ->
         "Телефон": lead.phones[0] if lead.phones else "",
         "WhatsApp": lead.whatsapp,
         "Instagram": lead.instagram,
-        "Что вместо сайта": lead.urls[0] if lead.urls else "",
+        "Что вместо сайта": q.site or (lead.urls[0] if lead.urls else ""),
         "Причина": q.reason,
         "Рейтинг": lead.rating,
         "Отзывы": lead.reviews,

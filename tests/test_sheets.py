@@ -29,6 +29,13 @@ def test_to_row_fields():
     assert len(r) == len(COLUMNS)
 
 
+def test_to_row_uses_audited_site():
+    q = Qualification(True, "bad_site", "Плохой сайт: нет HTTPS", site="http://x.kz", signals=("no_https",))
+    d = dict(zip(COLUMNS, to_row(lead(urls=["http://www.tiktok.com/@x", "http://x.kz"]), q, 50, "кафе",
+                                 date(2026, 10, 26))))
+    assert d["Что вместо сайта"] == "http://x.kz" and d["Причина"] == "Плохой сайт: нет HTTPS"
+
+
 def test_empty_sheet_gets_header_then_rows_sorted_by_score():
     ws = FakeWorksheet([])
     r = append_leads(ws, [row("1", 50), row("2", 90)])

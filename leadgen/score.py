@@ -17,9 +17,12 @@ def score(lead: Lead, q: Qualification, rules: Rules) -> int:
     activity = _by_threshold(lead.reviews, rules.reviews_points)
     quality = _by_threshold(lead.rating, rules.rating_points)
 
-    readiness = rules.readiness_points.get(q.site_type, 0)
-    if not readiness and (lead.socials or lead.instagram):
-        readiness = rules.readiness_points["socials_in_card"]
+    if q.site_type == "bad_site":  # сайт уже есть — насколько он плохой
+        readiness = max((rules.audit.points.get(s, 0) for s in q.signals), default=0)
+    else:
+        readiness = rules.readiness_points.get(q.site_type, 0)
+        if not readiness and (lead.socials or lead.instagram):
+            readiness = rules.readiness_points["socials_in_card"]
 
     if lead.whatsapp:
         contact = rules.contact_points["whatsapp"]
