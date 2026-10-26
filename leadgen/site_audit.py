@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from functools import partial
+
+import requests
 
 from leadgen.config import AuditRules
+
+log = logging.getLogger(__name__)
 
 _LABELS = {
     "dead": "сайт не открывается",
@@ -18,6 +25,14 @@ _GONE = {404, 410}
 _VIEWPORT = re.compile(r"<meta\b[^>]*\bname\s*=\s*[\"']?viewport\b", re.IGNORECASE)
 _COPYRIGHT = re.compile(r"©|&copy;|&#169;|copyright", re.IGNORECASE)
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+_MAX_BODY = 1_000_000
+_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"),
+    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+}
+# столько сайтов подряд «не открылось» — скорее пропал интернет, чем умерли все сайты
+_NO_INTERNET_MIN = 5
 
 
 @dataclass
@@ -98,3 +113,75 @@ def check_site(url: str, fetch: Fetch, year: int, rules: AuditRules) -> Audit:
             flag("old_copyright", f"© {latest}")
 
     return Audit(url, "bad" if signals else "good", tuple(signals), tuple(labels))
+
+
+def _get(url: str, timeout: float) -> requests.Response:
+    for attempt in (1, 2):
+        try:
+            return requests.get(url, timeout=timeout, stream=True, allow_redirects=True, headers=_HEADERS)
+        except requests.exceptions.SSLError as e:
+            raise BadCert(str(e)) from None
+        except requests.exceptions.Timeout as e:
+            if attempt == 2:
+                raise Unreachable(str(e)) from None
+        except requests.exceptions.RequestException as e:
+            raise Unreachable(str(e)) from None
+    raise AssertionError("unreachable")
+
+
+def _decode(body: bytes, resp: requests.Response, ctype: str) -> str:
+    # без charset в заголовке requests подставляет ISO-8859-1 — для КЗ-сайтов это почти всегда неправда
+    encoding = (resp.encoding if "charset=" in ctype else None) or "utf-8"
+    try:
+        return body.decode(encoding, errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
+
+
+def http_fetch(url: str, timeout: float) -> Page:
+    resp = _get(url, timeout)
+    try:
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        if "html" not in ctype:
+            return Page(resp.status_code, resp.url, "")
+        body = b""
+        for chunk in resp.iter_content(chunk_size=65536):
+            body += chunk
+            if len(body) >= _MAX_BODY:
+                break
+        return Page(resp.status_code, resp.url, _decode(body[:_MAX_BODY], resp, ctype))
+    except requests.exceptions.RequestException as e:
+        raise Unreachable(str(e)) from None
+    finally:
+        resp.close()
+
+
+@dataclass
+class AuditRun:
+    results: dict[str, Audit] = field(default_factory=dict)
+    interrupted: bool = False
+
+
+def audit_sites(urls: list[str], rules: AuditRules, year: int, fetch: Fetch | None = None) -> AuditRun:
+    fetch = fetch or partial(http_fetch, timeout=rules.timeout)
+    run = AuditRun()
+    pool = ThreadPoolExecutor(max_workers=rules.workers)
+    try:
+        futures = {pool.submit(check_site, u, fetch, year, rules): u for u in dict.fromkeys(urls)}
+        for future in as_completed(futures):
+            url = futures[future]
+            try:
+                run.results[url] = future.result()
+            except Exception as e:  # один странный сайт не должен валить прогон
+                log.warning("Не удалось проверить %s: %s", url, e)
+                run.results[url] = Audit(url, "unknown")
+    except KeyboardInterrupt:
+        run.interrupted = True
+    finally:
+        pool.shutdown(wait=not run.interrupted, cancel_futures=True)
+
+    results = run.results.values()
+    if len(run.results) >= _NO_INTERNET_MIN and all(a.signals == ("dead",) for a in results):
+        log.warning("Все сайты не открылись — похоже, нет доступа в интернет; сайты не проверены")
+        run.results = {u: Audit(u, "unknown") for u in run.results}
+    return run

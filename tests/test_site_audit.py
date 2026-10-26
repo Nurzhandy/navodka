@@ -1,7 +1,9 @@
 import pytest
+import requests
 
+from leadgen import site_audit
 from leadgen.config import AuditRules
-from leadgen.site_audit import Audit, BadCert, Page, Unreachable, check_site
+from leadgen.site_audit import Audit, BadCert, Page, Unreachable, audit_sites, check_site, http_fetch
 from tests.fakes import GOOD_HTML, fake_fetch
 
 R = AuditRules()
@@ -111,3 +113,123 @@ def test_all_signals_order():
     a = check("http://x.kz", {"http://x.kz": Page(200, "http://x.kz", html(body="© 2015"))})
     assert a.signals == ("no_https", "no_mobile", "old_copyright")
     assert a.labels == ("нет HTTPS", "нет мобильной версии", "© 2015")
+
+
+class _Resp:
+    def __init__(self, body=b"", status=200, url="https://x.kz/", ctype="text/html; charset=utf-8", encoding="utf-8"):
+        self.status_code, self.url, self.encoding = status, url, encoding
+        self.headers = {"Content-Type": ctype}
+        self.body = body
+        self.closed = False
+
+    def iter_content(self, chunk_size=1):
+        for i in range(0, len(self.body), chunk_size):
+            yield self.body[i:i + chunk_size]
+
+    def close(self):
+        self.closed = True
+
+
+def fake_get(monkeypatch, *outcomes):
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append((url, kwargs))
+        out = outcomes[min(len(calls), len(outcomes)) - 1]
+        if isinstance(out, BaseException):
+            raise out
+        return out
+
+    monkeypatch.setattr(site_audit.requests, "get", get)
+    return calls
+
+
+def test_http_fetch_maps_ssl_error(monkeypatch):
+    fake_get(monkeypatch, requests.exceptions.SSLError("bad cert"))
+    with pytest.raises(BadCert):
+        http_fetch("https://x.kz", 10)
+
+
+def test_http_fetch_retries_timeout_once(monkeypatch):
+    calls = fake_get(monkeypatch, requests.exceptions.ReadTimeout("slow"))
+    with pytest.raises(Unreachable):
+        http_fetch("https://x.kz", 10)
+    assert len(calls) == 2
+
+
+def test_http_fetch_timeout_then_success(monkeypatch):
+    fake_get(monkeypatch, requests.exceptions.ConnectTimeout("slow"), _Resp(b"<html>ok</html>"))
+    assert http_fetch("https://x.kz", 10).html == "<html>ok</html>"
+
+
+def test_http_fetch_connection_error(monkeypatch):
+    calls = fake_get(monkeypatch, requests.exceptions.ConnectionError("dns"))
+    with pytest.raises(Unreachable):
+        http_fetch("https://x.kz", 10)
+    assert len(calls) == 1
+
+
+def test_http_fetch_page(monkeypatch):
+    resp = _Resp("<html>© 2017</html>".encode(), status=200, url="https://www.x.kz/")
+    calls = fake_get(monkeypatch, resp)
+    assert http_fetch("https://x.kz", 7) == Page(200, "https://www.x.kz/", "<html>© 2017</html>")
+    kwargs = calls[0][1]
+    assert kwargs["timeout"] == 7 and kwargs["stream"] is True and "Mozilla" in kwargs["headers"]["User-Agent"]
+    assert resp.closed
+
+
+def test_http_fetch_non_html_is_empty(monkeypatch):
+    fake_get(monkeypatch, _Resp(b"%PDF-1.4", ctype="application/pdf"))
+    assert http_fetch("https://x.kz", 10).html == ""
+
+
+def test_http_fetch_reads_at_most_1mb(monkeypatch):
+    fake_get(monkeypatch, _Resp(b"a" * 3_000_000))
+    assert len(http_fetch("https://x.kz", 10).html) <= 1_100_000
+
+
+def test_http_fetch_without_declared_charset_reads_utf8(monkeypatch):
+    fake_get(monkeypatch, _Resp("<html>© 2017</html>".encode(), ctype="text/html", encoding=None))
+    assert "© 2017" in http_fetch("https://x.kz", 10).html
+
+
+def test_audit_sites_checks_each_url_once():
+    calls = []
+
+    def fetch(u):
+        calls.append(u)
+        return Page(200, u, GOOD_HTML)
+
+    run_ = audit_sites(["a.kz", "b.kz", "a.kz"], AuditRules(workers=4), YEAR, fetch)
+    assert set(run_.results) == {"a.kz", "b.kz"} and sorted(calls) == ["https://a.kz", "https://b.kz"]
+    assert run_.interrupted is False
+
+
+def test_audit_sites_exception_is_unknown():
+    def fetch(u):
+        raise ValueError("странно")
+
+    assert audit_sites(["a.kz"], R, YEAR, fetch).results["a.kz"] == Audit("a.kz", "unknown")
+
+
+def test_all_dead_means_no_internet():
+    urls = [f"s{i}.kz" for i in range(5)]
+    results = audit_sites(urls, R, YEAR, fake_fetch({})).results
+    assert {a.verdict for a in results.values()} == {"unknown"}
+
+
+def test_few_dead_are_still_dead():
+    urls = [f"s{i}.kz" for i in range(4)]
+    results = audit_sites(urls, R, YEAR, fake_fetch({})).results
+    assert {a.signals for a in results.values()} == {("dead",)}
+
+
+def test_interrupt_returns_partial():
+    def fetch(u):
+        if u == "https://b.kz":
+            raise KeyboardInterrupt
+        return Page(200, u, GOOD_HTML)
+
+    run_ = audit_sites(["a.kz", "b.kz", "c.kz"], AuditRules(workers=1), YEAR, fetch)
+    assert run_.interrupted is True
+    assert run_.results["a.kz"].verdict == "good" and "b.kz" not in run_.results
