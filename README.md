@@ -41,7 +41,7 @@ cp .env.example .env
 .venv/bin/python run.py --batch batch.yaml
 
 # если Google Таблица была недоступна — лиды сохранились в out/, догрузить их:
-.venv/bin/python run.py --upload out/leads_2026-10-26_1405.csv
+.venv/bin/python run.py --upload out/leads_2026-10-26_140500.csv
 ```
 
 Перед запуском скрипт показывает примерную стоимость, после — сводку:

@@ -1,12 +1,26 @@
-"""Фейки внешних сервисов для тестов."""
+"""Фейки внешних сервисов для тестов. Повторяют контракты apify-client 3.x и gspread 6.x."""
+
+import re
+from types import SimpleNamespace
+
+
+def make_run(status="SUCCEEDED", dataset_id="d"):
+    """apify-client 3.x: Actor.call() возвращает объект Run (pydantic), а не dict."""
+    return SimpleNamespace(status=status, default_dataset_id=dataset_id)
+
+
+OK_RUN = make_run()
 
 
 class _Actor:
     def __init__(self, client):
         self.client = client
 
-    def call(self, run_input):
+    def call(self, *, run_input=None, max_items=None, **kwargs):
         self.client.run_input = run_input
+        self.client.call_kwargs = {"max_items": max_items, **kwargs}
+        if self.client.call_error:
+            raise self.client.call_error
         return self.client.run
 
 
@@ -19,12 +33,14 @@ class _Dataset:
 
 
 class FakeClient:
-    """Повторяет нужную часть API ApifyClient."""
+    """Повторяет нужную часть API ApifyClient 3.x."""
 
-    def __init__(self, run, items):
+    def __init__(self, run, items, call_error=None):
         self.run = run
         self.items = items
+        self.call_error = call_error
         self.run_input = None
+        self.call_kwargs = None
         self.actor_id = None
 
     def actor(self, actor_id):
@@ -32,26 +48,40 @@ class FakeClient:
         return _Actor(self)
 
     def dataset(self, dataset_id):
-        assert dataset_id == self.run["defaultDatasetId"]
+        assert dataset_id == self.run.default_dataset_id
         return _Dataset(self.items)
 
 
-OK_RUN = {"status": "SUCCEEDED", "defaultDatasetId": "d"}
+def _sheets_user_entered(value):
+    """Как Google Таблицы разбирают значение при USER_ENTERED (упрощённо, для тестов)."""
+    if not isinstance(value, str):
+        return str(value)
+    if value.startswith("'"):
+        return value[1:]
+    if value[:1] in ("=", "+"):
+        return "#ERROR!"
+    if re.fullmatch(r"\d{16,}", value):
+        return f"{float(value):.14E}"   # 15 значащих цифр — длинные id ломаются
+    return value
 
 
 class FakeWorksheet:
     """Повторяет нужную часть gspread.Worksheet; других методов записи нет намеренно."""
 
     def __init__(self, values, fail_on_append=False):
-        self.values = [list(r) for r in values]
+        self.values = [[str(c) for c in r] for r in values]
         self.append_calls = 0
+        self.append_kwargs = None
         self.fail_on_append = fail_on_append
 
     def get_all_values(self):
-        return [list(r) for r in self.values]
+        # gspread на пустом листе возвращает [[]], а не []
+        return [list(r) for r in self.values] or [[]]
 
-    def append_rows(self, rows, value_input_option="RAW"):
+    def append_rows(self, rows, value_input_option="RAW", insert_data_option=None):
         if self.fail_on_append:
             raise RuntimeError("Google API недоступен")
         self.append_calls += 1
-        self.values.extend([list(r) for r in rows])
+        self.append_kwargs = {"value_input_option": value_input_option, "insert_data_option": insert_data_option}
+        convert = _sheets_user_entered if value_input_option == "USER_ENTERED" else str
+        self.values.extend([[convert(c) for c in r] for r in rows])

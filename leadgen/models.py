@@ -80,6 +80,23 @@ def _reviews(value: Any) -> int:
         return 0
 
 
+def _as_list(value: Any) -> list[Any]:
+    """Поле-список может прийти строкой или чем-то странным — не разбиваем строку на буквы."""
+    if isinstance(value, str):
+        return [value]
+    return list(value) if isinstance(value, list | tuple) else []
+
+
+def _socials(value: Any) -> dict[str, str]:
+    if isinstance(value, dict):  # {"instagram": "https://..."}
+        return {_str(k).lower(): _str(v) for k, v in value.items() if k and isinstance(v, str) and v}
+    return {
+        _str(p.get("type")).lower(): _str(p.get("url"))
+        for p in _as_list(value)
+        if isinstance(p, dict) and p.get("type") and p.get("url")
+    }
+
+
 def _unique(values: list[Any]) -> list[str]:
     out: list[str] = []
     for v in values:
@@ -95,13 +112,9 @@ def normalize(raw: dict[str, Any]) -> Lead | None:
         log.warning("Пропущена карточка без placeId или названия: %s", raw.get("name") or raw.get("placeId"))
         return None
 
-    urls = _unique([raw.get("website"), *(raw.get("websites") or [])])
-    phones = _unique(raw.get("phones") or [raw.get("phone")])
-    socials = {
-        _str(p.get("type")).lower(): _str(p.get("url"))
-        for p in raw.get("socialProfiles") or []
-        if isinstance(p, dict) and p.get("type") and p.get("url")
-    }
+    urls = _unique([*_as_list(raw.get("website")), *_as_list(raw.get("websites"))])
+    phones = _unique(_as_list(raw.get("phones")) or _as_list(raw.get("phone")))
+    socials = _socials(raw.get("socialProfiles"))
 
     instagram = socials.get("instagram") or next(
         (u for u in urls if host_matches(host_of(u), "instagram.com")), None
@@ -116,7 +129,7 @@ def normalize(raw: dict[str, Any]) -> Lead | None:
         place_id=place_id,
         org_id=_str(raw.get("organizationId")) or None,
         name=name,
-        category=_str(raw.get("categoryPrimary")) or next(iter(_unique(raw.get("categories") or [])), ""),
+        category=_str(raw.get("categoryPrimary")) or next(iter(_unique(_as_list(raw.get("categories")))), ""),
         city=_str(raw.get("city")),
         address=_str(raw.get("address")),
         phones=phones,

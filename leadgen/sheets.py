@@ -58,10 +58,35 @@ def _score_of(row: list[Any]) -> int:
         return 0
 
 
+_NUMERIC = {COLUMNS.index(c) for c in ("Балл", "Рейтинг", "Отзывы")}
+_AS_TEXT = {COLUMNS.index(c) for c in ("placeId", "Телефон")}
+
+
+def _number(value: str) -> Any:
+    for cast in (int, float):
+        try:
+            return cast(value)
+        except ValueError:
+            pass
+    return value
+
+
+def _cell(i: int, value: Any) -> Any:
+    """Готовит значение к USER_ENTERED: ссылки остаются кликабельными, а длинные id,
+    телефоны с «+» и строки вида «=…» не превращаются в числа/формулы."""
+    if not isinstance(value, str) or value == "":
+        return value
+    if i in _NUMERIC:
+        return _number(value)
+    if i in _AS_TEXT or value[0] in "=+-@":
+        return "'" + value
+    return value
+
+
 def append_leads(ws: Any, rows: list[list[Any]]) -> AppendResult:
     existing = ws.get_all_values()
     header = COLUMNS
-    if not existing:
+    if not existing or not any(str(c).strip() for c in existing[0]):  # gspread: пустой лист → [[]]
         ws.append_rows([COLUMNS], value_input_option="USER_ENTERED")
         seen: set[str] = set()
     else:
@@ -81,21 +106,30 @@ def append_leads(ws: Any, rows: list[list[Any]]) -> AppendResult:
 
     if new:
         new.sort(key=_score_of, reverse=True)
+        cells = [[_cell(i, v) for i, v in enumerate(r)] for r in new]
         # пользователь мог переставить или добавить колонки — раскладываем по заголовкам листа
         if header != COLUMNS:
-            new = [[dict(zip(COLUMNS, r)).get(h, "") for h in header] for r in new]
-        ws.append_rows(new, value_input_option="USER_ENTERED")
+            cells = [[dict(zip(COLUMNS, r)).get(h, "") for h in header] for r in cells]
+        # INSERT_ROWS: вставлять новые строки, а не писать поверх того, что ниже таблицы
+        ws.append_rows(cells, value_input_option="USER_ENTERED", insert_data_option="INSERT_ROWS")
     return AppendResult(added=len(new), duplicates=len(rows) - len(new))
 
 
 def save_csv(rows: list[list[Any]], out_dir: Path, now: datetime) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"leads_{now:%Y-%m-%d_%H%M}.csv"
-    with path.open("w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.writer(f)
-        writer.writerow(COLUMNS)
-        writer.writerows(rows)
-    return path
+    stem = f"leads_{now:%Y-%m-%d_%H%M%S}"
+    for n in range(1, 1000):
+        path = out_dir / (f"{stem}.csv" if n == 1 else f"{stem}_{n}.csv")
+        try:
+            f = path.open("x", newline="", encoding="utf-8-sig")  # "x": никогда не затираем несданные лиды
+        except FileExistsError:
+            continue
+        with f:
+            writer = csv.writer(f)
+            writer.writerow(COLUMNS)
+            writer.writerows(rows)
+        return path
+    raise FileExistsError(f"Не удалось подобрать свободное имя для {stem}.csv")
 
 
 def read_csv(path: Path) -> list[list[str]]:

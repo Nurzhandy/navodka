@@ -65,15 +65,35 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def load_jobs(args: argparse.Namespace, settings: Settings) -> list[Job]:
-    default = args.limit or settings.default_limit
+    default = args.limit if args.limit is not None else settings.default_limit
     if args.city:
-        return [Job(args.city, args.niche, default)]
-    entries = yaml.safe_load(Path(args.batch).read_text(encoding="utf-8")) or []
-    return [
-        Job(e["city"], niche, int(e.get("limit") or default))
-        for e in entries
-        for niche in e["niches"]
-    ]
+        jobs = [Job(args.city, args.niche, default)]
+    else:
+        jobs = _batch_jobs(Path(args.batch), default)
+    if any(j.limit <= 0 for j in jobs):
+        raise ConfigError("limit должен быть больше 0")
+    return jobs
+
+
+def _batch_jobs(path: Path, default: int) -> list[Job]:
+    hint = f"{path}: ожидается список вида «- city: Алматы / niches: [стоматология, кафе] / limit: 100»"
+    try:
+        entries = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as e:
+        raise ConfigError(f"{path}: {e}") from None
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError(hint)
+    jobs = []
+    for e in entries:
+        niches = e.get("niches") if isinstance(e, dict) else None
+        if not (isinstance(e, dict) and isinstance(e.get("city"), str) and isinstance(niches, list) and niches
+                and all(isinstance(n, str) and n.strip() for n in niches)):
+            raise ConfigError(hint)
+        limit = e.get("limit", default)
+        if not isinstance(limit, int) or isinstance(limit, bool):
+            raise ConfigError(f"{path}: limit должен быть целым числом")
+        jobs += [Job(e["city"], n, limit) for n in niches]
+    return jobs
 
 
 def check_budget(jobs: list[Job], settings: Settings) -> str:
@@ -87,7 +107,15 @@ def process(
     raw_items: list[dict[str, Any]], niche: str, rules: Rules, today: date, summary: Summary
 ) -> list[list[Any]]:
     summary.found += len(raw_items)
-    leads = [lead for lead in map(normalize, raw_items) if lead]
+    leads = []
+    for raw in raw_items:
+        try:
+            lead = normalize(raw)
+        except Exception as e:  # одна странная карточка не должна валить весь прогон
+            logging.warning("Пропущена битая карточка %s: %s", raw.get("placeId"), e)
+            lead = None
+        if lead:
+            leads.append(lead)
     summary.broken += len(raw_items) - len(leads)
     branches = branch_counts(leads)
     rows = []
@@ -154,18 +182,21 @@ def main(
 
     rows: list[list[Any]] = []
     failed = False
-    for job in jobs:
-        print(f"→ {job.city} / {job.niche} (до {job.limit})")
-        try:
-            items = fetch_places(client, settings.actor_id, job.city, job.niche, job.limit)
-        except SourceError as e:
-            print(f"Ошибка источника: {e}")
-            failed = True
-            continue
-        rows += process(items, job.niche, rules, today, summary)
-
-    code = _write(rows, settings, worksheet, now, summary)
-    print(summary.format())
+    try:
+        for job in jobs:
+            print(f"→ {job.city} / {job.niche} (до {job.limit})")
+            try:
+                items = fetch_places(client, settings.actor_id, job.city, job.niche, job.limit)
+                rows += process(items, job.niche, rules, today, summary)
+            except SourceError as e:
+                print(f"Ошибка источника: {e}")
+                failed = True
+            except Exception as e:  # неожиданная ошибка в одном задании не должна терять оплаченные
+                print(f"Ошибка в задании {job.city} / {job.niche}: {e}")
+                failed = True
+    finally:  # даже при Ctrl-C сохраняем то, что уже собрано
+        code = _write(rows, settings, worksheet, now, summary)
+        print(summary.format())
     return 1 if failed or code else 0
 
 

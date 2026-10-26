@@ -79,3 +79,22 @@ def test_normalize_generates_whatsapp_from_mobile_only():
 def test_normalize_phone_field_used_when_phones_missing():
     lead = normalize({"placeId": "1", "name": "X", "phone": "8 701 123 45 67"})
     assert lead.phones == ["8 701 123 45 67"]
+
+
+def test_normalize_string_shaped_lists():
+    lead = normalize({"placeId": "1", "name": "X", "websites": "https://taplink.cc/x", "phones": "8 701 123 45 67",
+                      "categories": "Кафе"})
+    assert lead.urls == ["https://taplink.cc/x"]
+    assert lead.phones == ["8 701 123 45 67"] and lead.whatsapp == "https://wa.me/77011234567"
+    assert lead.category == "Кафе"
+
+
+def test_normalize_odd_types_do_not_crash():
+    lead = normalize({"placeId": 70000001030289213, "name": "X", "websites": 5, "phones": 7, "categories": 3,
+                      "socialProfiles": 1})
+    assert lead.place_id == "70000001030289213" and lead.urls == [] and lead.phones == []
+
+
+def test_normalize_dict_shaped_social_profiles():
+    lead = normalize({"placeId": "1", "name": "X", "socialProfiles": {"instagram": "https://instagram.com/y"}})
+    assert lead.instagram == "https://instagram.com/y"

@@ -1,7 +1,7 @@
 import pytest
 
 from leadgen.sources.twogis_apify import SourceError, fetch_places
-from tests.fakes import OK_RUN, FakeClient
+from tests.fakes import OK_RUN, FakeClient, make_run
 
 
 def test_fetch_places_builds_run_input_and_returns_items():
@@ -12,7 +12,7 @@ def test_fetch_places_builds_run_input_and_returns_items():
 
 
 def test_failed_run_raises():
-    c = FakeClient({"status": "FAILED", "defaultDatasetId": "d"}, [])
+    c = FakeClient(make_run("FAILED"), [])
     with pytest.raises(SourceError, match="FAILED"):
         fetch_places(c, "a/b", "Алматы", "кафе", 5)
 
@@ -26,4 +26,16 @@ def test_none_run_raises():
 def test_city_not_found_raises():
     c = FakeClient(OK_RUN, [{"error": "CITY_NOT_FOUND", "message": "City not found"}])
     with pytest.raises(SourceError, match="Алматы.*не найден"):
+        fetch_places(c, "a/b", "Алматы", "кафе", 5)
+
+
+def test_passes_max_items_to_platform_and_truncates():
+    c = FakeClient(OK_RUN, [{"placeId": str(i)} for i in range(10)])
+    assert len(fetch_places(c, "a/b", "Алматы", "кафе", 3)) == 3
+    assert c.call_kwargs["max_items"] == 3
+
+
+def test_apify_api_error_becomes_source_error():
+    c = FakeClient(OK_RUN, [], call_error=RuntimeError("401 Unauthorized"))
+    with pytest.raises(SourceError, match="401"):
         fetch_places(c, "a/b", "Алматы", "кафе", 5)
