@@ -9,14 +9,14 @@ class SourceError(Exception):
     pass
 
 
-def _is_city_not_found(item: dict[str, Any]) -> bool:
-    # TODO(пробный запуск): уточнить форму строки-ошибки актора. По документации
-    # актора — строка с маркером CITY_NOT_FOUND; ищем его в любом строковом поле.
-    return any(isinstance(v, str) and "CITY_NOT_FOUND" in v for v in item.values())
+# Актор кладёт в датасет служебные строки: {"_diagnostic": true, "errorCode": "CITY_NOT_FOUND" | "NO_RESULTS", ...}
+def _diagnostic_code(item: dict[str, Any]) -> str | None:
+    return str(item.get("errorCode") or "") if item.get("_diagnostic") else None
 
 
 def fetch_places(client: Any, actor_id: str, city: str, niche: str, limit: int) -> list[dict[str, Any]]:
-    run_input = {"searchQueries": [niche], "city": city, "maxItems": limit, "locale": "ru_RU"}
+    # locale не передаём: с "ru_RU" актор не находит казахстанские места (проверено пробным запуском)
+    run_input = {"searchQueries": [niche], "city": city, "maxItems": limit}
     try:
         # max_items ограничивает оплату на стороне платформы, даже если актор проигнорирует maxItems
         run = client.actor(actor_id).call(run_input=run_input, max_items=limit)
@@ -29,6 +29,7 @@ def fetch_places(client: Any, actor_id: str, city: str, niche: str, limit: int) 
         raise
     except Exception as e:  # неверный токен, нет кредита, сеть — всё это ошибка источника
         raise SourceError(f"Apify: {e}") from e
-    if any(_is_city_not_found(i) for i in items):
-        raise SourceError(f"2ГИС: город «{city}» не найден")
-    return items[:limit]
+    codes = [_diagnostic_code(i) for i in items]
+    if "CITY_NOT_FOUND" in codes:
+        raise SourceError(f"2ГИС: город «{city}» не найден (попробуй написание вроде «Алматы» или «Almaty»)")
+    return [i for i, code in zip(items, codes) if code is None][:limit]

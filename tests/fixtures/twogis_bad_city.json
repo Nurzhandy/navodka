@@ -1,0 +1,11 @@
+[
+ {
+  "ok": false,
+  "_diagnostic": true,
+  "charged": false,
+  "errorCode": "CITY_NOT_FOUND",
+  "city": "Несуществующийгород",
+  "error": "2GIS does not know a city called \"Несуществующийгород\".",
+  "hint": "Try the city name in English or in its local spelling, for example \"Almaty\" or \"Алматы\"."
+ }
+]

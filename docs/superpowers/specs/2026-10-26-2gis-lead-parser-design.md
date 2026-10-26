@@ -40,9 +40,11 @@ config.py                     настройки из .env + rules.yaml
 
 Apify-актор `dami_studio/2gis-places-scraper` (~$0.5 за 1000 мест; $5 бесплатного кредита в месяц ≈ 10 000 мест).
 
-Вход актора: `searchQueries=[ниша]`, `city=город`, `maxItems=limit`, `locale="ru_RU"`.
+Вход актора: `searchQueries=[ниша]`, `city=город`, `maxItems=limit` (+ `max_items` платформы как потолок оплаты). `locale` не передаётся: с `ru_RU` актор не находит места в КЗ (пробный запуск 2026-10-26).
 
-Используемые поля выхода: `placeId`, `organizationId`, `name`, `address`, `city`, `categoryPrimary`, `categories`, `phone`, `phones`, `website`, `websites`, `socialProfiles[{type,url}]`, `rating`, `reviewCount`, `url` (ссылка на карточку 2ГИС).
+Используемые поля выхода: `placeId`, `organizationId`, `name`, `address`, `city`, `categoryPrimary`, `categories`, `phone`, `phones`, `website`, `websites`, `socialProfiles[{type,url}]`, `rating`, `reviewCount`, `url` (ссылка на карточку 2ГИС), `chainBranchCount` (число филиалов).
+
+Служебные строки актора: `{"_diagnostic": true, "errorCode": "CITY_NOT_FOUND" | "NO_RESULTS"}` — отбрасываются; `CITY_NOT_FOUND` → ошибка «город не найден». Реальная выборка: `tests/fixtures/twogis_real_almaty.json`.
 
 **Проверить на пробном запуске (первая задача реализации):** работает ли город «Алматы»/«Almaty»; приходит ли Instagram в `socialProfiles`; точные имена полей. Ответ сохранить как фикстуру `tests/fixtures/twogis_sample.json`. Если актор не подходит — заменить на другой 2ГИС-актор, не меняя интерфейс модуля.
 
@@ -73,14 +75,14 @@ twogis_url: str
 | `none` | URL нет | Нет сайта |
 | `social` | instagram.com, facebook.com, vk.com, tiktok.com, ok.ru | Вместо сайта {Instagram/…} |
 | `messenger` | wa.me, api.whatsapp.com, whatsapp.com, t.me | Вместо сайта {WhatsApp/Telegram} |
-| `linkpage` | taplink.cc, taplink.ws, taplink.at, linktr.ee, hipolink.me, hipolink.net, msha.ke, mssg.me | Вместо сайта {Taplink/…} |
-| `aggregator` | 2gis.kz, 2gis.ru, yandex.kz, yandex.ru, olx.kz, kaspi.kz, satu.kz, google.com | Только карточка на агрегаторе |
+| `linkpage` | taplink.cc, taplink.ws, taplink.at, linktr.ee, hipolink.me, hipolink.net, msha.ke, mssg.me, 2gis.biz (бесплатная визитка 2ГИС) | Вместо сайта {Taplink/…} |
+| `aggregator` | 2gis.kz, 2gis.ru, yandex.kz, yandex.ru, olx.kz, kaspi.kz, satu.kz, google.com, zapis.kz | Только карточка на агрегаторе |
 | `real` | всё остальное | — |
 
 Правила:
 1. Хотя бы один URL типа `real` → **не лид**.
 2. Иначе → лид. `site_type` — «лучший» из найденных по приоритету `linkpage > social > messenger > aggregator > none`.
-3. Сеть: если у `organizationId` в выдаче прогона больше `max_branches` (по умолчанию 3) филиалов → **не лид** (причина в лог: «сеть»).
+3. Сеть: если `max(chainBranchCount, число филиалов organizationId в выдаче) > max_branches` (по умолчанию 10) → **не лид** («Сеть»).
 4. Сравнение доменов — по хосту без `www.` и с учётом поддоменов (`m.instagram.com` → instagram.com). Битый URL считается отсутствующим.
 
 ## 6. Балл (score.py)

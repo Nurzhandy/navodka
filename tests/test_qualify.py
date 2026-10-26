@@ -59,14 +59,44 @@ def test_aggregator_only():
 
 
 def test_chain_over_max_branches_not_lead():
-    q = qualify(lead(org_id="o"), Counter({"o": 4}), rules)
+    q = qualify(lead(org_id="o"), Counter({"o": rules.max_branches + 1}), rules)
     assert (q.is_lead, q.site_type, q.reason) == (False, "chain", "Сеть")
 
 
 def test_exactly_max_branches_still_lead():
-    assert qualify(lead(org_id="o"), Counter({"o": 3}), rules).is_lead
+    assert qualify(lead(org_id="o"), Counter({"o": rules.max_branches}), rules).is_lead
 
 
 def test_branch_counts_ignores_none_org():
     counts = branch_counts([lead(org_id="a"), lead(org_id="a"), lead(org_id=None)])
     assert counts == Counter({"a": 2})
+
+
+def test_2gis_biz_minisite_is_lead():
+    q = qualify(lead(urls=["http://dentalstudia02.2gis.biz/", "http://zapis.kz/dental-clinic"]), Counter(), rules)
+    assert q == Qualification(True, "linkpage", "Вместо сайта визитка 2ГИС")
+
+
+def test_chain_by_branch_count_from_card():
+    assert not qualify(lead(org_id="o", branches=11), Counter({"o": 1}), rules).is_lead
+    assert qualify(lead(org_id="o", branches=4), Counter({"o": 1}), rules).is_lead
+
+
+def test_real_almaty_sample():
+    import json
+    from pathlib import Path
+
+    from leadgen.models import normalize
+
+    items = json.loads(Path("tests/fixtures/twogis_real_almaty.json").read_text(encoding="utf-8"))
+    leads = [normalize(i) for i in items]
+    counts = branch_counts(leads)
+    picked = {x.place_id: qualify(x, counts, rules).reason for x in leads if qualify(x, counts, rules).is_lead}
+    assert picked == {
+        "70000001095046199": "Нет сайта",
+        "70000001045918424": "Вместо сайта визитка 2ГИС",
+        "70000001091414928": "Вместо сайта визитка 2ГИС",
+        "70000001063390473": "Нет сайта",
+        "70000001065539662": "Нет сайта",
+        "70000001044298186": "Нет сайта",
+    }

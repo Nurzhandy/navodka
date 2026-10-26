@@ -10,7 +10,7 @@ def test_load_rules_reads_repo_file():
     assert r.reviews_points[0] == (200, 50)
     assert r.rating_points[0] == (4.5, 15)
     assert r.readiness_points["socials_in_card"] == 10
-    assert r.max_branches == 3
+    assert r.max_branches == 10
 
 
 def test_settings_defaults():

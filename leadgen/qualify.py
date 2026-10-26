@@ -35,7 +35,8 @@ def branch_counts(leads: list[Lead]) -> Counter[str]:
 
 
 def qualify(lead: Lead, branches: Counter[str], rules: Rules) -> Qualification:
-    if lead.org_id and branches[lead.org_id] > rules.max_branches:
+    in_run = branches[lead.org_id] if lead.org_id else 0
+    if max(in_run, lead.branches or 0) > rules.max_branches:
         return Qualification(False, "chain", "Сеть")
 
     found = [c for c in (classify_url(u, rules) for u in lead.urls) if c]

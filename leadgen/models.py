@@ -30,6 +30,7 @@ class Lead:
     rating: float | None
     reviews: int
     twogis_url: str
+    branches: int | None = None  # chainBranchCount: сколько филиалов у организации
 
 
 def host_of(url: str) -> str | None:
@@ -73,7 +74,7 @@ def _rating(value: Any) -> float | None:
         return None
 
 
-def _reviews(value: Any) -> int:
+def _int(value: Any) -> int:
     try:
         return int(value or 0)
     except (TypeError, ValueError):
@@ -138,6 +139,7 @@ def normalize(raw: dict[str, Any]) -> Lead | None:
         whatsapp=whatsapp,
         instagram=instagram,
         rating=_rating(raw.get("rating")),
-        reviews=_reviews(raw.get("reviewCount")),
+        reviews=_int(raw.get("reviewCount")),
         twogis_url=_str(raw.get("url")),
+        branches=_int(raw.get("chainBranchCount")) or None,
     )

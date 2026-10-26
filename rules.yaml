@@ -21,6 +21,7 @@ domains:
     hipolink.net: Hipolink
     msha.ke: Mssg.me
     mssg.me: Mssg.me
+    2gis.biz: визитка 2ГИС
   aggregator:
     2gis.kz: 2ГИС
     2gis.ru: 2ГИС
@@ -30,6 +31,7 @@ domains:
     kaspi.kz: Kaspi
     satu.kz: Satu
     google.com: Google
+    zapis.kz: Zapis.kz
 
 # Балл 0–100. Пары [минимум, баллы], сверху вниз.
 reviews_points: [[200, 50], [50, 40], [10, 25], [1, 10]]
@@ -43,5 +45,5 @@ contact_points:
   whatsapp: 15
   phone: 8
 
-# Больше стольких филиалов одной организации в выдаче — это сеть, не лид.
-max_branches: 3
+# Больше стольких филиалов у организации (chainBranchCount из 2ГИС или число в выдаче) — это сеть, не лид.
+max_branches: 10

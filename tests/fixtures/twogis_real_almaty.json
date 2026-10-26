@@ -1,0 +1,2539 @@
+[
+ {
+  "placeId": "70000001095046199",
+  "name": "Hayat dental clinic, стоматологическая клиника",
+  "nameShort": null,
+  "brandName": "Hayat dental clinic, стоматологическая клиника",
+  "chainBranchCount": 1,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "улица Казыбек би, 125/1",
+  "addressFull": "Алматы, улица Казыбек би, 125/1",
+  "addressComment": null,
+  "postcode": "050000",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Алмалинский район",
+  "latitude": 43.255292,
+  "longitude": 76.923095,
+  "phone": "+77761412020",
+  "phones": [
+   "+77761412020",
+   "+77770443335"
+  ],
+  "website": null,
+  "websites": [],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77761412020?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77770443335?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 5,
+  "reviewCount": 493,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-24:00; Tue: 09:00-24:00; Wed: 09:00-24:00; Thu: 09:00-24:00; Fri: 09:00-24:00; Sat: 09:00-24:00; Sun: 09:00-24:00",
+  "url": "https://2gis.kz/almaty/firm/70000001095046199",
+  "searchQuery": "стоматология",
+  "position": 1,
+  "scrapedAt": "2026-10-26T14:43:13.223Z",
+  "organizationId": "70000001062061361",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "70030076169750575",
+  "street": "улица Казыбек би",
+  "houseNumber": "125/1",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Байконыр",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1900
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 493,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Перевод с карты",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "Прицельный снимок зуба",
+   "Бесплатная консультация"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2024-11-29T02:00:00Z",
+  "updatedAt": "2026-08-03T15:04:09Z",
+  "isAdvertised": true,
+  "promoText": "Лечение под микроскопом, извлечение сломанных инструментов"
+ },
+ {
+  "placeId": "9429940000799688",
+  "name": "Рахат, сеть стоматологических клиник",
+  "nameShort": null,
+  "brandName": "Рахат, сеть стоматологических клиник",
+  "chainBranchCount": 6,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии",
+   "Частные детские стоматологии"
+  ],
+  "address": "улица Чайковского, 15а",
+  "addressFull": "Алматы, улица Чайковского, 15а",
+  "addressComment": "1 этаж",
+  "postcode": "050004",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Алмалинский район",
+  "latitude": 43.267178,
+  "longitude": 76.935389,
+  "phone": "+77079008824",
+  "phones": [
+   "+77079008824",
+   "+77777769378"
+  ],
+  "website": "http://rstom.kz/",
+  "websites": [
+   "http://rstom.kz/"
+  ],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/rahat_dentistry"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77073353876?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 5,
+  "reviewCount": 954,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "15:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 08:00-20:00; Tue: 08:00-20:00; Wed: 08:00-20:00; Thu: 08:00-20:00; Fri: 08:00-20:00; Sat: 09:00-15:00; Sun: closed",
+  "url": "https://2gis.kz/almaty/firm/9429940000799688",
+  "searchQuery": "стоматология",
+  "position": 2,
+  "scrapedAt": "2026-10-26T14:43:13.324Z",
+  "organizationId": "9429948590734274",
+  "categoryIds": [
+   "222",
+   "112852"
+  ],
+  "districtId": "70030076169750575",
+  "street": "улица Чайковского",
+  "houseNumber": "15а",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Райымбек батыра",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1100
+   },
+   {
+    "name": "Жибек Жолы",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1500
+   }
+  ],
+  "companyRating": 4.8,
+  "companyReviewCount": 3536,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк"
+  ],
+  "awards": [
+   "Премия 2ГИС 2017"
+  ],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Взрослый гнатолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Лечение во сне / седация для взрослых",
+   "Лечение во сне / седация для детей",
+   "Лечение зубов под микроскопом взрослым",
+   "Лечение зубов под микроскопом детям",
+   "Цифровая стоматология",
+   "Лазерная стоматология",
+   "Бесплатная консультация"
+  ],
+  "isOpen24x7": false,
+  "createdAt": null,
+  "updatedAt": "2026-07-22T15:11:58Z",
+  "isAdvertised": true,
+  "promoText": "33 года опыта, 6 филиалов в Алматы. Берёмся за сложные случаи"
+ },
+ {
+  "placeId": "70000001043854986",
+  "name": "InClinic, стоматологическая клиника",
+  "nameShort": null,
+  "brandName": "InClinic, стоматологическая клиника",
+  "chainBranchCount": 1,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "проспект Достык, 97",
+  "addressFull": "Алматы, проспект Достык, 97",
+  "addressComment": "1 этаж",
+  "postcode": "050021",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Медеуский район",
+  "latitude": 43.229955,
+  "longitude": 76.95891,
+  "phone": "+77073332266",
+  "phones": [
+   "+77073332266",
+   "+77763332266"
+  ],
+  "website": "http://inclinic-almaty.kz/",
+  "websites": [
+   "http://inclinic-almaty.kz/"
+  ],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/inclinic.almaty"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77073332266?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77763332266?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 979,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "17:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "17:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-21:00; Tue: 09:00-21:00; Wed: 09:00-21:00; Thu: 09:00-21:00; Fri: 09:00-21:00; Sat: 09:00-17:00; Sun: 09:00-17:00",
+  "url": "https://2gis.kz/almaty/firm/70000001043854986",
+  "searchQuery": "стоматология",
+  "position": 3,
+  "scrapedAt": "2026-10-26T14:43:13.376Z",
+  "organizationId": "70000001043854985",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "70030076189990562",
+  "street": "проспект Достык",
+  "houseNumber": "97",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Абая",
+    "line": "Линия \"А\"",
+    "distanceMeters": 2000
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 979,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата по QR-коду"
+  ],
+  "awards": [
+   "Лучшая стоматология 2023"
+  ],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Взрослый гнатолог",
+   "Детский ортодонт",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Лечение зубов под микроскопом взрослым",
+   "Цифровая стоматология"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2020-06-16T00:00:00Z",
+  "updatedAt": "2026-09-14T14:46:15Z",
+  "isAdvertised": true,
+  "promoText": "Акция! -30% на КТ и профессиональную чистку*"
+ },
+ {
+  "placeId": "70000001045918424",
+  "name": "Dental студия, стоматология",
+  "nameShort": null,
+  "brandName": "Dental студия, стоматология",
+  "chainBranchCount": 3,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии",
+   "Частные детские стоматологии"
+  ],
+  "address": "микрорайон Аксай-5, 25",
+  "addressFull": "Алматы, микрорайон Аксай-5, 25",
+  "addressComment": "A37 помещение; 1 этаж",
+  "postcode": "050063",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Ауэзовский район",
+  "latitude": 43.230919,
+  "longitude": 76.832682,
+  "phone": "+77086005147",
+  "phones": [
+   "+77086005147"
+  ],
+  "website": "http://dentalstudia02.2gis.biz/",
+  "websites": [
+   "http://dentalstudia02.2gis.biz/",
+   "http://zapis.kz/dental-clinic"
+  ],
+  "email": "sariesal@mail.ru",
+  "emails": [
+   "sariesal@mail.ru"
+  ],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/Dental_studio_stom"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77086005147?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77759503750?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 307,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 10:00-19:00; Tue: 10:00-19:00; Wed: 10:00-19:00; Thu: 10:00-19:00; Fri: 10:00-19:00; Sat: 10:00-21:00; Sun: 10:00-21:00",
+  "url": "https://2gis.kz/almaty/firm/70000001045918424",
+  "searchQuery": "стоматология",
+  "position": 4,
+  "scrapedAt": "2026-10-26T14:43:13.441Z",
+  "organizationId": "70000001045918423",
+  "categoryIds": [
+   "222",
+   "112852"
+  ],
+  "districtId": "70030076167495648",
+  "street": "микрорайон Аксай-5",
+  "houseNumber": "25",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Бауыржан Момышулы",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1800
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 1166,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Перевод с карты",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "КЛКТ",
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Детский стоматолог-терапевт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Лечение зубов под микроскопом взрослым",
+   "Лечение зубов под микроскопом детям",
+   "Цифровая стоматология",
+   "Бесплатная консультация",
+   "Онлайн-услуги",
+   "Пандус"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2020-10-19T01:00:00Z",
+  "updatedAt": "2026-08-10T13:25:21Z",
+  "isAdvertised": true,
+  "promoText": "Установка американских брекетов за 40 000 тенге"
+ },
+ {
+  "placeId": "9429940000821893",
+  "name": "Dent-Lux, cтоматологические клиники экспертного класса",
+  "nameShort": null,
+  "brandName": "Dent-Lux, cтоматологические клиники экспертного класса",
+  "chainBranchCount": 3,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии",
+   "Частные детские стоматологии"
+  ],
+  "address": "улица Кабанбай батыра, 122а",
+  "addressFull": "Алматы, улица Кабанбай батыра, 122а",
+  "addressComment": "1 этаж",
+  "postcode": "050008",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Алмалинский район",
+  "latitude": 43.248982,
+  "longitude": 76.939115,
+  "phone": "+77020750907",
+  "phones": [
+   "+77020750907"
+  ],
+  "website": "http://www.dent-lux.kz",
+  "websites": [
+   "http://www.dent-lux.kz"
+  ],
+  "email": "call-center@dent-lux.kz",
+  "emails": [
+   "call-center@dent-lux.kz"
+  ],
+  "socialProfiles": [
+   {
+    "type": "facebook",
+    "url": "https://facebook.com/dentlux.kz"
+   },
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/dent_lux"
+   },
+   {
+    "type": "youtube",
+    "url": "https://youtube.com/channel/UCRBfjPo5c5biLisowJn5yTw"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77083123333?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.8,
+  "reviewCount": 800,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "17:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "08:00",
+      "to": "20:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 08:00-20:00; Tue: 08:00-20:00; Wed: 08:00-20:00; Thu: 08:00-20:00; Fri: 08:00-20:00; Sat: 08:00-20:00; Sun: 10:00-17:00",
+  "url": "https://2gis.kz/almaty/firm/9429940000821893",
+  "searchQuery": "стоматология",
+  "position": 5,
+  "scrapedAt": "2026-10-26T14:43:13.795Z",
+  "organizationId": "9429948590721222",
+  "categoryIds": [
+   "222",
+   "112852"
+  ],
+  "districtId": "70030076169750575",
+  "street": "улица Кабанбай батыра",
+  "houseNumber": "122а",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Алмалы",
+    "line": "Линия \"А\"",
+    "distanceMeters": 750
+   },
+   {
+    "name": "Жибек Жолы",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1600
+   },
+   {
+    "name": "Абая",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1600
+   }
+  ],
+  "companyRating": 4.7,
+  "companyReviewCount": 1440,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Перевод с карты",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "КЛКТ",
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Взрослый гнатолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Доступный вход для людей с инвалидностью"
+  ],
+  "isOpen24x7": false,
+  "createdAt": null,
+  "updatedAt": "2026-06-26T05:09:26Z",
+  "isAdvertised": true,
+  "promoText": "29 лет лечебной практики"
+ },
+ {
+  "placeId": "70000001090825616",
+  "name": "DR.BABUR DENTAL CLINIC, стоматологическая клиника",
+  "nameShort": "Dr.Babur",
+  "brandName": "DR.BABUR DENTAL CLINIC, стоматологическая клиника",
+  "chainBranchCount": 2,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии",
+   "Челюстно-лицевой хирург"
+  ],
+  "address": "улица Каныша Сатпаева, 133/6",
+  "addressFull": "Алматы, улица Каныша Сатпаева, 133/6",
+  "addressComment": null,
+  "postcode": "050046",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Бостандыкский район",
+  "latitude": 43.234075,
+  "longitude": 76.873155,
+  "phone": "+77470938986",
+  "phones": [
+   "+77470938986"
+  ],
+  "website": "http://drbabur.kz",
+  "websites": [
+   "http://drbabur.kz",
+   "http://www.tiktok.com/@dr.babur"
+  ],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "youtube",
+    "url": "https://youtube.com/channel/UCklvBpIcuV_idG99jvE3cWg"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77789026652?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   },
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/dr.babur_dental"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 968,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "comment": "по предварительной записи",
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-21:00; Tue: 09:00-21:00; Wed: 09:00-21:00; Thu: 09:00-21:00; Fri: 09:00-21:00; Sat: 09:00-21:00; Sun: 09:00-21:00",
+  "url": "https://2gis.kz/almaty/firm/70000001090825616",
+  "searchQuery": "стоматология",
+  "position": 6,
+  "scrapedAt": "2026-10-26T14:43:13.869Z",
+  "organizationId": "70000001055213437",
+  "categoryIds": [
+   "222",
+   "110653"
+  ],
+  "districtId": "9430021605163016",
+  "street": "улица Каныша Сатпаева",
+  "houseNumber": "133/6",
+  "landmark": "ЖК Jazz-квартал",
+  "nearestStations": [
+   {
+    "name": "Сайран",
+    "line": "Линия \"А\"",
+    "distanceMeters": 450
+   },
+   {
+    "name": "Москва",
+    "line": "Линия \"А\"",
+    "distanceMeters": 550
+   },
+   {
+    "name": "Сарыарка",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1700
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 1795,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата эл.кошельком",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Скидки",
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "Прицельный снимок зуба",
+   "Лечение зубов под микроскопом взрослым",
+   "Цифровая стоматология",
+   "Лазерная стоматология",
+   "Бесплатная консультация",
+   "Автоматическая дверь",
+   "Доступный вход для людей с инвалидностью"
+  ],
+  "isOpen24x7": false,
+  "createdAt": null,
+  "updatedAt": "2026-06-09T15:39:07Z",
+  "isAdvertised": true,
+  "promoText": "Рассрочка на 12 и 24 месяца. Без переплат!"
+ },
+ {
+  "placeId": "70000001091414928",
+  "name": "Dr.SULTANOV ATABEK, стоматология",
+  "nameShort": null,
+  "brandName": "Dr.SULTANOV ATABEK, стоматология",
+  "chainBranchCount": 1,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "улица Тимирязева, 99",
+  "addressFull": "Алматы, улица Тимирязева, 99",
+  "addressComment": null,
+  "postcode": "050057",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Бостандыкский район",
+  "latitude": 43.225595,
+  "longitude": 76.896807,
+  "phone": "+77753008505",
+  "phones": [
+   "+77753008505"
+  ],
+  "website": "http://70000001091414927.2gis.biz/",
+  "websites": [
+   "http://70000001091414927.2gis.biz/"
+  ],
+  "email": "sultanovatabek13@gmail.com",
+  "emails": [
+   "sultanovatabek13@gmail.com"
+  ],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/ekspert.stom"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77753008505?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   },
+   {
+    "type": "telegram",
+    "url": "https://t.me/+77021419922"
+   }
+  ],
+  "rating": 5,
+  "reviewCount": 300,
+  "openingHours": {
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-24:00; Tue: 09:00-24:00; Wed: 09:00-24:00; Thu: 09:00-24:00; Fri: closed; Sat: 09:00-24:00; Sun: 09:00-24:00",
+  "url": "https://2gis.kz/almaty/firm/70000001091414928",
+  "searchQuery": "стоматология",
+  "position": 7,
+  "scrapedAt": "2026-10-26T14:43:13.914Z",
+  "organizationId": "70000001091414927",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "9430021605163016",
+  "street": "улица Тимирязева",
+  "houseNumber": "99",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Алатау",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1700
+   }
+  ],
+  "companyRating": 5,
+  "companyReviewCount": 300,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Цифровая стоматология",
+   "Лазерная стоматология",
+   "Бесплатная консультация"
+  ],
+  "isOpen24x7": false,
+  "createdAt": null,
+  "updatedAt": "2026-05-19T16:42:58Z",
+  "isAdvertised": true,
+  "promoText": "Kaspi Red, Kaspi*-, Halyk-рассрочка! Имплантация от 70 000 ₸"
+ },
+ {
+  "placeId": "70000001032980710",
+  "name": "Dr. Yerzhana Musagalieva, сеть стоматологических клиник",
+  "nameShort": null,
+  "brandName": "Dr. Yerzhana Musagalieva, сеть стоматологических клиник",
+  "chainBranchCount": 3,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "улица Шевченко, 51",
+  "addressFull": "Алматы, улица Шевченко, 51",
+  "addressComment": "1 этаж",
+  "postcode": "050000",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Алмалинский район",
+  "latitude": 43.246664,
+  "longitude": 76.946357,
+  "phone": "+77007101100",
+  "phones": [
+   "+77007101100",
+   "+77771676262"
+  ],
+  "website": "http://bestclinic.kz",
+  "websites": [
+   "http://bestclinic.kz"
+  ],
+  "email": "md-01@bk.ru",
+  "emails": [
+   "md-01@bk.ru",
+   "y3037199@gmail.com"
+  ],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/dr.ym_almaty"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77007101100?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77771676262?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 490,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "comment": "по предварительной записи: пн-вс 10:00-20:00",
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики",
+   "is_24x7": true
+  },
+  "openingHoursText": "Open 24/7",
+  "url": "https://2gis.kz/almaty/firm/70000001032980710",
+  "searchQuery": "стоматология",
+  "position": 8,
+  "scrapedAt": "2026-10-26T14:43:13.953Z",
+  "organizationId": "70000001032980709",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "70030076169750575",
+  "street": "улица Шевченко",
+  "houseNumber": "51",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Алмалы",
+    "line": "Линия \"А\"",
+    "distanceMeters": 750
+   },
+   {
+    "name": "Абая",
+    "line": "Линия \"А\"",
+    "distanceMeters": 800
+   },
+   {
+    "name": "Жибек Жолы",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1700
+   }
+  ],
+  "companyRating": 4.8,
+  "companyReviewCount": 1534,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Перевод с карты",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Взрослый гнатолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Лечение во сне / седация для взрослых",
+   "Лечение во сне / седация для детей",
+   "Лечение зубов под микроскопом взрослым",
+   "Лечение зубов под микроскопом детям",
+   "Цифровая стоматология",
+   "Бесплатная консультация",
+   "Вызов персонала",
+   "Доступный вход для людей с инвалидностью"
+  ],
+  "isOpen24x7": true,
+  "createdAt": "2018-07-12T01:00:00Z",
+  "updatedAt": "2026-10-16T16:21:19Z",
+  "isAdvertised": true,
+  "promoText": "Оплата с помощью страховых Cordis и Mediker"
+ },
+ {
+  "placeId": "70000001033212622",
+  "name": "Dobro Dent, стоматологические клиники",
+  "nameShort": null,
+  "brandName": "Dobro Dent, стоматологические клиники",
+  "chainBranchCount": 1,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии",
+   "Частные детские стоматологии"
+  ],
+  "address": "улица Айманова, 71",
+  "addressFull": "Алматы, улица Айманова, 71",
+  "addressComment": "1 этаж",
+  "postcode": "050009",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Алмалинский район",
+  "latitude": 43.244782,
+  "longitude": 76.896163,
+  "phone": "+77780300908",
+  "phones": [
+   "+77780300908"
+  ],
+  "website": "http://dobrodent.kz",
+  "websites": [
+   "http://dobrodent.kz"
+  ],
+  "email": "dobrodent2050@mail.ru",
+  "emails": [
+   "dobrodent2050@mail.ru"
+  ],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/dobrodent.kz"
+   },
+   {
+    "type": "facebook",
+    "url": "https://facebook.com/dobrodentalmaty"
+   },
+   {
+    "type": "youtube",
+    "url": "https://youtube.com/channel/UCHjl_AAZARuI3VKCfC1R2Vg"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77780300908?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 618,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-22:00; Tue: 09:00-22:00; Wed: 09:00-22:00; Thu: 09:00-22:00; Fri: 09:00-22:00; Sat: 09:00-22:00; Sun: 09:00-22:00",
+  "url": "https://2gis.kz/almaty/firm/70000001033212622",
+  "searchQuery": "стоматология",
+  "position": 9,
+  "scrapedAt": "2026-10-26T14:43:14.252Z",
+  "organizationId": "70000001018607727",
+  "categoryIds": [
+   "222",
+   "112852"
+  ],
+  "districtId": "70030076169750575",
+  "street": "улица Айманова",
+  "houseNumber": "71",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Алатау",
+    "line": "Линия \"А\"",
+    "distanceMeters": 750
+   }
+  ],
+  "companyRating": 4.7,
+  "companyReviewCount": 618,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата эл.кошельком",
+   "Оплата по QR-коду"
+  ],
+  "awards": [
+   "Номинант 2026"
+  ],
+  "features": [
+   "Скидки",
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "Прицельный снимок зуба",
+   "Цифровая стоматология",
+   "Лазерная стоматология",
+   "Бесплатная консультация",
+   "Неотложка для взрослых",
+   "Неотложка для детей",
+   "Онлайн-услуги"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2018-07-30T01:00:00Z",
+  "updatedAt": "2026-09-28T11:48:45Z",
+  "isAdvertised": true,
+  "promoText": "-50% на металлические брекет-системы до конца месяца!"
+ },
+ {
+  "placeId": "70000001063390473",
+  "name": "Global Dent",
+  "nameShort": null,
+  "brandName": "Global Dent",
+  "chainBranchCount": 2,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "улица Кожабекова, 17/2",
+  "addressFull": "Алматы, улица Кожабекова, 17/2",
+  "addressComment": "1 этаж",
+  "postcode": "050060",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Бостандыкский район",
+  "latitude": 43.201196,
+  "longitude": 76.895488,
+  "phone": "+77074709088",
+  "phones": [
+   "+77074709088"
+  ],
+  "website": null,
+  "websites": [],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/global_dent_almaty"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77074709088?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 5,
+  "reviewCount": 410,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "comment": "по предварительному звонку",
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-19:00; Tue: 09:00-19:00; Wed: 09:00-19:00; Thu: 09:00-19:00; Fri: 09:00-19:00; Sat: 09:00-19:00; Sun: 09:00-19:00",
+  "url": "https://2gis.kz/almaty/firm/70000001063390473",
+  "searchQuery": "стоматология",
+  "position": 10,
+  "scrapedAt": "2026-10-26T14:43:14.293Z",
+  "organizationId": "70000001113001372",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "9430021605163016",
+  "street": "улица Кожабекова",
+  "houseNumber": "17/2",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Mega Alma-Ata 2",
+    "line": null,
+    "distanceMeters": 100
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 688,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Взрослый гнатолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Цифровая стоматология",
+   "Лазерная стоматология",
+   "Бесплатная консультация",
+   "Онлайн-услуги"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2022-08-01T01:00:00Z",
+  "updatedAt": "2026-06-15T16:54:03Z",
+  "isAdvertised": true,
+  "promoText": "Лечение под микроскопом: скидка 15%!* Kaspi red | рассрочка"
+ },
+ {
+  "placeId": "70000001104984417",
+  "name": "Стоматология Аброра Исмаиловича",
+  "nameShort": null,
+  "brandName": "Expert 32 stom",
+  "chainBranchCount": 3,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "улица Тимирязева, 64",
+  "addressFull": "Алматы, улица Тимирязева, 64",
+  "addressComment": null,
+  "postcode": "050060",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Бостандыкский район",
+  "latitude": 43.224885,
+  "longitude": 76.895635,
+  "phone": "+77753701213",
+  "phones": [
+   "+77753701213"
+  ],
+  "website": "http://expert32stom.kz",
+  "websites": [
+   "http://expert32stom.kz"
+  ],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/doc__abror"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77753701213?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 230,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "00:00",
+      "to": "24:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики",
+   "is_24x7": true
+  },
+  "openingHoursText": "Open 24/7",
+  "url": "https://2gis.kz/almaty/firm/70000001104984417",
+  "searchQuery": "стоматология",
+  "position": 11,
+  "scrapedAt": "2026-10-26T14:43:14.341Z",
+  "organizationId": "70000001063816078",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "9430021605163016",
+  "street": "улица Тимирязева",
+  "houseNumber": "64",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Алатау",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1900
+   }
+  ],
+  "companyRating": 5,
+  "companyReviewCount": 849,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Скидки",
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Имплантация",
+   "КТ зубов",
+   "Прицельный снимок зуба",
+   "Лечение зубов под микроскопом взрослым",
+   "Цифровая стоматология",
+   "Бесплатная консультация",
+   "Неотложка для взрослых",
+   "Вызов персонала"
+  ],
+  "isOpen24x7": true,
+  "createdAt": "2025-10-01T02:00:00Z",
+  "updatedAt": "2026-07-23T13:45:54Z",
+  "isAdvertised": true,
+  "promoText": "Качественная стоматология с официальной лицензией и гарантией"
+ },
+ {
+  "placeId": "70000001065539662",
+  "name": "Altyn Dent, центр имплантации зубов",
+  "nameShort": null,
+  "brandName": "Altyn Dent, центр имплантации зубов",
+  "chainBranchCount": 1,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии",
+   "Частные детские стоматологии",
+   "Челюстно-лицевой хирург"
+  ],
+  "address": "улица Мауленова, 120",
+  "addressFull": "Алматы, улица Мауленова, 120",
+  "addressComment": null,
+  "postcode": "050022",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Алмалинский район",
+  "latitude": 43.242433,
+  "longitude": 76.936221,
+  "phone": "+77479207571",
+  "phones": [
+   "+77479207571"
+  ],
+  "website": null,
+  "websites": [],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/dr.mukhit_altynbekovich"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77479207571?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 168,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "22:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-22:00; Tue: 09:00-22:00; Wed: 09:00-22:00; Thu: 09:00-22:00; Fri: 09:00-22:00; Sat: 09:00-22:00; Sun: 09:00-22:00",
+  "url": "https://2gis.kz/almaty/firm/70000001065539662",
+  "searchQuery": "стоматология",
+  "position": 12,
+  "scrapedAt": "2026-10-26T14:43:14.387Z",
+  "organizationId": "70000001065539661",
+  "categoryIds": [
+   "222",
+   "112852",
+   "110653"
+  ],
+  "districtId": "70030076169750575",
+  "street": "улица Мауленова",
+  "houseNumber": "120",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Байконыр",
+    "line": "Линия \"А\"",
+    "distanceMeters": 950
+   },
+   {
+    "name": "Абая",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1300
+   },
+   {
+    "name": "Театр имени Мухтара Ауэзова",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1600
+   }
+  ],
+  "companyRating": 4.8,
+  "companyReviewCount": 168,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Перевод с карты",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Бесплатная консультация",
+   "Неотложка для взрослых",
+   "Неотложка для детей"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2022-10-01T01:00:00Z",
+  "updatedAt": "2026-09-07T13:37:22Z",
+  "isAdvertised": true,
+  "promoText": "Импланты DIO 80 000 ₸, швейцарские 135 000 ₸. Рассрочка. Kaspi Red*"
+ },
+ {
+  "placeId": "70000001047564924",
+  "name": "Demokrat, стоматологический центр",
+  "nameShort": null,
+  "brandName": "Demokrat, стоматологический центр",
+  "chainBranchCount": 1,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "микрорайон Коктем-3, 24 к1",
+  "addressFull": "Алматы, микрорайон Коктем-3, 24 к1",
+  "addressComment": "Д блок; 1 этаж",
+  "postcode": "050000",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Бостандыкский район",
+  "latitude": 43.234488,
+  "longitude": 76.919835,
+  "phone": "+77072837030",
+  "phones": [
+   "+77072837030"
+  ],
+  "website": "http://demokrat-almaty.kz/",
+  "websites": [
+   "http://demokrat-almaty.kz/"
+  ],
+  "email": "demokrat.almaty@gmail.com",
+  "emails": [
+   "demokrat.almaty@gmail.com"
+  ],
+  "socialProfiles": [
+   {
+    "type": "vkontakte",
+    "url": "https://vk.com/public201210007"
+   },
+   {
+    "type": "facebook",
+    "url": "https://facebook.com/demokratalmaty"
+   },
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/demokrat_almaty"
+   },
+   {
+    "type": "youtube",
+    "url": "https://youtube.com/channel/UC--tZvU0u92McnNWbZfF7Rw"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77768063377?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 930,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "19:00"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-19:00; Tue: 09:00-19:00; Wed: 09:00-19:00; Thu: 09:00-19:00; Fri: 09:00-19:00; Sat: 09:00-19:00; Sun: 09:00-19:00",
+  "url": "https://2gis.kz/almaty/firm/70000001047564924",
+  "searchQuery": "стоматология",
+  "position": 13,
+  "scrapedAt": "2026-10-26T14:43:14.441Z",
+  "organizationId": "70000001047564923",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "9430021605163016",
+  "street": "микрорайон Коктем-3",
+  "houseNumber": "24 к1",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Театр имени Мухтара Ауэзова",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1000
+   },
+   {
+    "name": "Байконыр",
+    "line": "Линия \"А\"",
+    "distanceMeters": 1600
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 931,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Перевод с карты",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Скидки",
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Взрослый гнатолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Лечение во сне / седация для взрослых",
+   "Лечение во сне / седация для детей",
+   "Лечение зубов под микроскопом взрослым",
+   "Лечение зубов под микроскопом детям",
+   "Цифровая стоматология",
+   "Лазерная стоматология",
+   "Пандус"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2021-01-13T01:00:00Z",
+  "updatedAt": "2026-09-10T15:47:18Z",
+  "isAdvertised": true,
+  "promoText": "Имплантация со скидкой 20% и рассрочкой на 24 месяца"
+ },
+ {
+  "placeId": "70000001044298186",
+  "name": "DOSTYQ DENTAL CENTER, стоматология",
+  "nameShort": null,
+  "brandName": "DOSTYQ DENTAL CENTER, стоматология",
+  "chainBranchCount": 4,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии"
+  ],
+  "address": "улица Айманова, 65",
+  "addressFull": "Алматы, улица Айманова, 65",
+  "addressComment": null,
+  "postcode": "050009",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Алмалинский район",
+  "latitude": 43.245578,
+  "longitude": 76.895961,
+  "phone": "+77076777109",
+  "phones": [
+   "+77076777109"
+  ],
+  "website": null,
+  "websites": [],
+  "email": null,
+  "emails": [],
+  "socialProfiles": [
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/dostyqdent"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77076777109?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   }
+  ],
+  "rating": 5,
+  "reviewCount": 963,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:30"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "16:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "23:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:30"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:30"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:30"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "10:00",
+      "to": "19:30"
+     }
+    ]
+   },
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 10:00-16:00; Tue: 10:00-19:30; Wed: 10:00-19:30; Thu: 10:00-19:30; Fri: 10:00-19:30; Sat: 10:00-23:00; Sun: 10:00-19:30",
+  "url": "https://2gis.kz/almaty/firm/70000001044298186",
+  "searchQuery": "стоматология",
+  "position": 14,
+  "scrapedAt": "2026-10-26T14:43:14.484Z",
+  "organizationId": "70000001044298185",
+  "categoryIds": [
+   "222"
+  ],
+  "districtId": "70030076169750575",
+  "street": "улица Айманова",
+  "houseNumber": "65",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "Алатау",
+    "line": "Линия \"А\"",
+    "distanceMeters": 850
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 2168,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Детский стоматолог-терапевт",
+   "Детский ортодонт",
+   "Детский стоматолог-хирург",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Бесплатная консультация",
+   "Неотложка для взрослых",
+   "Онлайн-услуги"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2020-07-13T01:00:00Z",
+  "updatedAt": "2026-10-15T18:15:17Z",
+  "isAdvertised": true,
+  "promoText": "Брекет-система от 25 000 тенге. Kaspi Red и Kaspi-рассрочка*"
+ },
+ {
+  "placeId": "70000001028699803",
+  "name": "Центр Цифровой Стоматологии Dr. Edil Boribay",
+  "nameShort": "Dr. Edil Boribay",
+  "brandName": "Центр Цифровой Стоматологии Dr. Edil Boribay",
+  "chainBranchCount": 2,
+  "categoryPrimary": "Частные стоматологии",
+  "categories": [
+   "Частные стоматологии",
+   "Частные детские стоматологии"
+  ],
+  "address": "улица Розыбакиева, 247 блок 4",
+  "addressFull": "Алматы, улица Розыбакиева, 247 блок 4",
+  "addressComment": "1 этаж",
+  "postcode": "050060",
+  "country": "Казахстан",
+  "region": "Алматы",
+  "city": "Алматы",
+  "cityAlias": "almaty",
+  "district": "Бостандыкский район",
+  "latitude": 43.203965,
+  "longitude": 76.893432,
+  "phone": "+77072208000",
+  "phones": [
+   "+77072208000"
+  ],
+  "website": "http://www.boribay-stom.kz",
+  "websites": [
+   "http://www.boribay-stom.kz",
+   "http://ccs.stom.kz"
+  ],
+  "email": "dr.boribay@gmail.com",
+  "emails": [
+   "dr.boribay@gmail.com"
+  ],
+  "socialProfiles": [
+   {
+    "type": "facebook",
+    "url": "https://facebook.com/Digital.Dentistry.Centre.Dr.Edil.Boribay"
+   },
+   {
+    "type": "youtube",
+    "url": "https://youtube.com/@dr.edilboribay1379"
+   },
+   {
+    "type": "whatsapp",
+    "url": "https://wa.me/77072208000?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%0A%0A%D0%9F%D0%B8%D1%88%D1%83%20%D0%B8%D0%B7%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%202%D0%93%D0%98%D0%A1.%0A%0A"
+   },
+   {
+    "type": "vkontakte",
+    "url": "https://vk.com/public164547533"
+   },
+   {
+    "type": "instagram",
+    "url": "https://instagram.com/dr.edil.boribay"
+   }
+  ],
+  "rating": 4.9,
+  "reviewCount": 936,
+  "openingHours": {
+   "Fri": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Mon": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Sat": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Sun": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Thu": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Tue": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "Wed": {
+    "working_hours": [
+     {
+      "from": "09:00",
+      "to": "21:00"
+     }
+    ]
+   },
+   "comment": "по предварительной записи",
+   "date_from": "2026-10-25",
+   "date_to": "2026-10-25",
+   "description": "День Республики"
+  },
+  "openingHoursText": "Mon: 09:00-21:00; Tue: 09:00-21:00; Wed: 09:00-21:00; Thu: 09:00-21:00; Fri: 09:00-21:00; Sat: 09:00-21:00; Sun: 09:00-21:00",
+  "url": "https://2gis.kz/almaty/firm/70000001028699803",
+  "searchQuery": "стоматология",
+  "position": 15,
+  "scrapedAt": "2026-10-26T14:43:14.535Z",
+  "organizationId": "70000001028699802",
+  "categoryIds": [
+   "222",
+   "112852"
+  ],
+  "districtId": "9430021605163016",
+  "street": "улица Розыбакиева",
+  "houseNumber": "247 блок 4",
+  "landmark": null,
+  "nearestStations": [
+   {
+    "name": "ТРЦ Mega Alma-Ata",
+    "line": null,
+    "distanceMeters": 130
+   }
+  ],
+  "companyRating": 4.9,
+  "companyReviewCount": 1398,
+  "flampRating": null,
+  "flampReviewCount": null,
+  "averageCheck": null,
+  "lunchPrice": null,
+  "paymentMethods": [
+   "Оплата картой",
+   "Наличный расчёт",
+   "Оплата через банк",
+   "Оплата по QR-коду"
+  ],
+  "awards": [],
+  "features": [
+   "Взрослый стоматолог-хирург",
+   "Взрослый ортодонт",
+   "Взрослый стоматолог-ортопед",
+   "Имплантация",
+   "Взрослый пародонтолог",
+   "Детский стоматолог-терапевт",
+   "КТ зубов",
+   "ОПТГ",
+   "Прицельный снимок зуба",
+   "Лечение во сне / седация для детей",
+   "Доступный вход для людей с инвалидностью"
+  ],
+  "isOpen24x7": false,
+  "createdAt": "2017-08-01T00:00:00Z",
+  "updatedAt": "2026-10-19T15:34:16Z",
+  "isAdvertised": true,
+  "promoText": "Кредит с Kaspi* и Jusan!** Звоните сейчас"
+ }
+]
