@@ -7,7 +7,8 @@ import pytest
 
 import run
 from leadgen.sheets import COLUMNS
-from tests.fakes import OK_RUN, FakeClient, FakeWorksheet, make_run
+from leadgen.site_audit import Page
+from tests.fakes import GOOD_HTML, OK_RUN, FakeClient, FakeWorksheet, make_run
 
 ROOT = Path(__file__).resolve().parent.parent
 ITEMS = json.loads((ROOT / "tests/fixtures/twogis_sample.json").read_text(encoding="utf-8"))
@@ -27,10 +28,18 @@ def isolated(tmp_path, monkeypatch):
     return tmp_path
 
 
-def call(argv, items=ITEMS, ws=None, client=None):
+def good_site(url):
+    return Page(200, url, GOOD_HTML)
+
+
+def no_fetch(url):
+    raise AssertionError(f"аудит не должен был запускаться: {url}")
+
+
+def call(argv, items=ITEMS, ws=None, client=None, fetch=good_site):
     ws = ws if ws is not None else FakeWorksheet([])
     client = client or FakeClient(OK_RUN, items)
-    code = run.main(argv, client=client, worksheet=ws, today=date(2026, 10, 26), now=NOW)
+    code = run.main(argv, client=client, worksheet=ws, today=date(2026, 10, 26), now=NOW, fetch=fetch)
     return code, ws, client
 
 
@@ -170,3 +179,60 @@ def test_bad_batch_file_is_config_error_before_apify(isolated, yaml_text, capsys
 def test_negative_limit_rejected(capsys):
     code, _, client = call(["--city", "Алматы", "--niche", "кафе", "--limit", "-1"])
     assert code == 1 and client.run_input is None
+
+
+STOM = ["--city", "Алматы", "--niche", "стоматология"]
+
+
+def test_bad_site_becomes_lead_end_to_end(capsys):
+    code, ws, _ = call(STOM, fetch=lambda u: Page(200, u, "<html>© 2015</html>"))
+    rows = {r[PID]: dict(zip(COLUMNS, r)) for r in ws.values[1:]}
+    assert code == 0
+    assert rows["70000001000002"]["Причина"] == "Плохой сайт: нет мобильной версии, © 2015"
+    assert rows["70000001000002"]["Что вместо сайта"] == "https://example-clinic.kz"
+    out = capsys.readouterr().out
+    assert "Проверяю сайты: 1" in out
+    assert "лидов 5, из них с плохим сайтом 1 (отсеяно: сайт есть 0, не проверен 0," in out
+
+
+def test_no_audit_never_fetches(capsys):
+    code, ws, _ = call(["--no-audit", *STOM], fetch=no_fetch)
+    assert code == 0 and "70000001000002" not in [r[PID] for r in ws.values[1:]]
+    assert "сайт есть 1, не проверен 0" in capsys.readouterr().out
+
+
+def test_blocked_site_counted_unchecked(capsys):
+    code, ws, _ = call(STOM, fetch=lambda u: Page(403, u, ""))
+    assert code == 0 and "70000001000002" not in [r[PID] for r in ws.values[1:]]
+    assert "сайт есть 0, не проверен 1" in capsys.readouterr().out
+
+
+class _CountingClient(FakeClient):
+    def __init__(self, items):
+        super().__init__(OK_RUN, items)
+        self.calls = 0
+
+    def actor(self, actor_id):
+        self.calls += 1
+        return super().actor(actor_id)
+
+
+def test_interrupt_during_audit_keeps_leads(isolated, capsys):
+    (isolated / "b.yaml").write_text("- city: Алматы\n  niches: [стоматология, салон]\n  limit: 10\n", encoding="utf-8")
+
+    def interrupt(url):
+        raise KeyboardInterrupt
+
+    client = _CountingClient(ITEMS)
+    code, ws, _ = call(["--batch", "b.yaml"], client=client, fetch=interrupt)
+    assert code == 1 and client.calls == 1
+    assert len(ws.values) == 1 + 4                      # заголовок + лиды без сайта из первой ниши
+    out = capsys.readouterr().out
+    assert "Прервано" in out and "не проверен 1" in out
+
+
+def test_upload_does_not_audit(isolated, monkeypatch):
+    call(STOM, ws=FakeWorksheet([], fail_on_append=True))
+    monkeypatch.setenv("APIFY_TOKEN", "")
+    ws = FakeWorksheet([])
+    assert run.main(["--upload", "out/leads_2026-10-26_140500.csv"], worksheet=ws, now=NOW, fetch=no_fetch) == 0
