@@ -185,7 +185,7 @@ STOM = ["--city", "Алматы", "--niche", "стоматология"]
 
 
 def test_bad_site_becomes_lead_end_to_end(capsys):
-    code, ws, _ = call(STOM, fetch=lambda u: Page(200, u, "<html>© 2015</html>"))
+    code, ws, _ = call(STOM, fetch=lambda u: Page(200, u, f"<html>{'Клиника в Алматы. ' * 20}© 2015</html>"))
     rows = {r[PID]: dict(zip(COLUMNS, r)) for r in ws.values[1:]}
     assert code == 0
     assert rows["70000001000002"]["Причина"] == "Плохой сайт: нет мобильной версии, © 2015"
@@ -236,3 +236,13 @@ def test_upload_does_not_audit(isolated, monkeypatch):
     monkeypatch.setenv("APIFY_TOKEN", "")
     ws = FakeWorksheet([])
     assert run.main(["--upload", "out/leads_2026-10-26_140500.csv"], worksheet=ws, now=NOW, fetch=no_fetch) == 0
+
+
+def test_audit_crash_keeps_job_rows(monkeypatch, capsys):
+    def boom(*args, **kwargs):
+        raise ValueError("пул сломался")
+
+    monkeypatch.setattr(run, "audit_sites", boom)
+    code, ws, _ = call(STOM)
+    assert code == 0 and len(ws.values) == 1 + 4
+    assert "не проверен 1" in capsys.readouterr().out

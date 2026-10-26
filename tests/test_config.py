@@ -67,3 +67,11 @@ def test_network_is_blocked_in_tests():
 
     with pytest.raises(RuntimeError, match="сеть"):
         requests.get("https://example.com")
+
+
+@pytest.mark.parametrize("audit", ["{workers: 0}", "{timeout: 0}", "{timeout: abc}", "{old_copyright_years: 0}"])
+def test_bad_audit_section_is_config_error(tmp_path, audit):
+    text = Path("rules.yaml").read_text(encoding="utf-8").split("\naudit:")[0] + f"\naudit: {audit}\n"
+    (tmp_path / "r.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigError, match="audit"):
+        load_rules(tmp_path / "r.yaml")

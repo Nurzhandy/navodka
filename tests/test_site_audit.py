@@ -11,8 +11,11 @@ YEAR = 2026
 DEAD = ("сайт не открывается",)
 
 
+TEXT = "<p>" + "Стоматологическая клиника в Алматы: лечение, имплантация, отбеливание. " * 4 + "</p>"
+
+
 def html(head="", body=""):
-    return f"<html><head>{head}</head><body>{body}</body></html>"
+    return f"<html><head>{head}</head><body>{TEXT}{body}</body></html>"
 
 
 VIEWPORT = '<meta name="viewport" content="width=device-width">'
@@ -253,3 +256,66 @@ def test_interrupt_returns_partial():
     run_ = audit_sites(["a.kz", "b.kz", "c.kz"], AuditRules(workers=1), YEAR, fetch)
     assert run_.interrupted is True
     assert run_.results["a.kz"].verdict == "good" and "b.kz" not in run_.results
+
+
+# --- находки финального ревью ---
+
+@pytest.mark.parametrize("footer", [
+    "© 2015–<script>document.write(new Date().getFullYear())</script>",
+    '© 2014-<span id="year"></span> Клиника',
+])
+def test_copyright_year_drawn_by_js_is_not_old(footer):
+    a = check("https://x.kz", {"https://x.kz": Page(200, "https://x.kz", html(VIEWPORT, footer))})
+    assert a.signals == ()
+
+
+def test_phone_digits_near_copyright_are_not_a_year():
+    footer = "© ТОО Клиника. Тел: +7 727 2015 333"
+    a = check("https://x.kz", {"https://x.kz": Page(200, "https://x.kz", html(VIEWPORT, footer))})
+    assert a.signals == ()
+
+
+@pytest.mark.parametrize("page", [
+    '<html><head><meta http-equiv="refresh" content="0;url=/ru/"></head><body></body></html>',
+    "<html><head><script>location.href='/ru/'</script></head><body>Загрузка…</body></html>",
+])
+def test_stub_page_without_viewport_is_unknown(page):
+    a = check("https://x.kz", {"https://x.kz": Page(200, "https://x.kz", page)})
+    assert (a.verdict, a.signals) == ("unknown", ())
+
+
+def test_stub_page_over_http_still_no_https():
+    page = '<html><head><meta http-equiv="refresh" content="0;url=/ru/"></head></html>'
+    a = check("x.kz", {"http://x.kz": Page(200, "http://x.kz", page)})
+    assert a.signals == ("no_https",)
+
+
+def test_spa_shell_with_viewport_is_good():
+    page = f'<html><head>{VIEWPORT}</head><body><div id="root"></div></body></html>'
+    assert check("https://x.kz", {"https://x.kz": Page(200, "https://x.kz", page)}).verdict == "good"
+
+
+def test_deep_path_404_rechecks_root():
+    a = check("https://a.kz/ru/old", {"https://a.kz/ru/old": Page(404, "https://a.kz/ru/old", ""),
+                                      "https://a.kz/": Page(200, "https://a.kz/", GOOD_HTML)})
+    assert a.verdict == "good"
+
+
+def test_deep_path_404_and_dead_root_is_dead():
+    a = check("https://a.kz/ru/old", {"https://a.kz/ru/old": Page(404, "https://a.kz/ru/old", ""),
+                                      "https://a.kz/": Page(404, "https://a.kz/", "")})
+    assert a.signals == ("dead",)
+
+
+def test_https_5xx_falls_back_to_http():
+    a = check("https://x.kz", {"https://x.kz": Page(502, "https://x.kz", ""),
+                               "http://x.kz": Page(200, "http://x.kz", GOOD_HTML)})
+    assert (a.verdict, a.signals) == ("bad", ("no_https",))
+
+
+@pytest.mark.parametrize("exc", [requests.exceptions.TooManyRedirects("loop"),
+                                 requests.exceptions.InvalidURL("bad port")])
+def test_redirect_loop_or_bad_url_is_not_dead(monkeypatch, exc):
+    fake_get(monkeypatch, exc)
+    a = audit_sites(["https://x.kz"], R, YEAR).results["https://x.kz"]
+    assert a.verdict == "unknown"

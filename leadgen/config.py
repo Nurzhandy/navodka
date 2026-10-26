@@ -72,12 +72,18 @@ class AuditRules:
 
 def _audit(data: dict) -> AuditRules:
     d = AuditRules()
-    return AuditRules(
-        timeout=float(data.get("timeout", d.timeout)),
-        workers=int(data.get("workers", d.workers)),
-        old_copyright_years=int(data.get("old_copyright_years", d.old_copyright_years)),
-        points={**d.points, **{k: int(v) for k, v in (data.get("points") or {}).items()}},
-    )
+    try:
+        a = AuditRules(
+            timeout=float(data.get("timeout", d.timeout)),
+            workers=int(data.get("workers", d.workers)),
+            old_copyright_years=int(data.get("old_copyright_years", d.old_copyright_years)),
+            points={**d.points, **{k: int(v) for k, v in (data.get("points") or {}).items()}},
+        )
+    except (TypeError, ValueError, AttributeError):
+        raise ConfigError("rules.yaml, audit: timeout, workers, old_copyright_years и points — числа") from None
+    if a.timeout <= 0 or a.workers < 1 or a.old_copyright_years < 1:
+        raise ConfigError("rules.yaml, audit: timeout > 0, workers и old_copyright_years ≥ 1")
+    return a
 
 
 @dataclass

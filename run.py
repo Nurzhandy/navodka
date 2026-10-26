@@ -23,7 +23,7 @@ from leadgen.models import normalize
 from leadgen.qualify import apply_audit, branch_counts, qualify, real_urls
 from leadgen.score import score
 from leadgen.sheets import append_leads, open_worksheet, read_csv, save_csv, to_row
-from leadgen.site_audit import Fetch, audit_sites, http_fetch
+from leadgen.site_audit import AuditRun, Fetch, audit_sites, http_fetch
 from leadgen.sources.twogis_apify import SourceError, fetch_places
 
 
@@ -132,7 +132,11 @@ def process(
         urls = [u for lead, q in zip(leads, quals) if q.site_type == "real" for u in real_urls(lead, rules)]
         if urls:
             print(f"Проверяю сайты: {len(set(urls))}…")
-            audit = audit_sites(urls, rules.audit, today.year, fetch)
+            try:
+                audit = audit_sites(urls, rules.audit, today.year, fetch)
+            except Exception as e:  # сбой проверки не должен терять оплаченные карточки
+                print(f"Проверка сайтов не удалась: {e}. Сайты помечены «не проверен»")
+                audit = AuditRun()
             summary.interrupted = summary.interrupted or audit.interrupted
             quals = [apply_audit(q, lead, audit.results, rules) for lead, q in zip(leads, quals)]
     rows = []

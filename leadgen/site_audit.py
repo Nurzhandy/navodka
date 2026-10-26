@@ -24,10 +24,16 @@ _BLOCKED = {401, 403, 429, 503}  # обычно защита от ботов —
 _GONE = {404, 410}
 _VIEWPORT = re.compile(r"<meta\b[^>]*\bname\s*=\s*[\"']?viewport\b", re.IGNORECASE)
 _COPYRIGHT = re.compile(r"©|&copy;|&#169;|copyright", re.IGNORECASE)
-_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+# «+7 727 2015 333» — не год: рядом через пробел другие цифры
+_YEAR = re.compile(r"(?<!\d)(?<!\d )(?:19|20)\d\d(?!\d)(?! \d)")
+# «© 2015–» без второго года: конец диапазона дорисовывает JS
+_OPEN_RANGE = re.compile(r"(?:19|20)\d\d\s*[-–—](?!\s*(?:19|20)\d\d)")
 # копирайт ищем только в видимом тексте: в скриптах/стилях лицензии библиотек и цвета вида #2019ff
 _HIDDEN = re.compile(r"<(script|style)\b.*?</\1\s*>|<!--.*?-->", re.IGNORECASE | re.DOTALL)
 _TAG = re.compile(r"<[^>]*>")
+_SCRIPT_MARK = "\x00"  # на месте <script>: год рядом мог нарисовать JS
+_REFRESH = re.compile(r"<meta\b[^>]*http-equiv\s*=\s*[\"']?refresh", re.IGNORECASE)
+_STUB_TEXT = 200  # меньше видимых символов — заглушка/редирект, а не сайт
 _MAX_BODY = 1_000_000
 _HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -69,19 +75,60 @@ def _with_scheme(url: str, scheme: str) -> str:
     return f"{scheme}://{rest}"
 
 
+def _root(url: str) -> str | None:
+    """«a.kz/ru/old» → «a.kz/»; None, если путь и так корневой."""
+    scheme, sep, rest = url.rpartition("://")
+    host, _, path = rest.partition("/")
+    if not path.strip("/"):
+        return None
+    return f"{scheme}{sep}{host}/"
+
+
 def _dead(url: str) -> Audit:
     return Audit(url, "bad", ("dead",), (_LABELS["dead"],))
 
 
+def _is_dead_status(status: int) -> bool:
+    return status in _GONE or (status >= 500 and status not in _BLOCKED)
+
+
+def _visible(html: str) -> str:
+    def hide(m: re.Match[str]) -> str:
+        return f" {_SCRIPT_MARK} " if (m.group(1) or "").lower() == "script" else " "
+
+    return _TAG.sub(" ", _HIDDEN.sub(hide, html))
+
+
+def _is_stub(html: str) -> bool:
+    text = " ".join(_visible(html).replace(_SCRIPT_MARK, " ").split())
+    return bool(_REFRESH.search(html)) or len(text) < _STUB_TEXT
+
+
 def _copyright_year(html: str, year: int) -> int | None:
-    text = _TAG.sub(" ", _HIDDEN.sub(" ", html))
-    years = [
-        int(y)
-        for m in _COPYRIGHT.finditer(text)
-        for y in _YEAR.findall(text, m.end(), m.end() + 60)
-        if 1990 <= int(y) <= year
-    ]
+    text = _visible(html)
+    years = []
+    for m in _COPYRIGHT.finditer(text):
+        window = text[m.end():m.end() + 60]
+        if _SCRIPT_MARK in window or _OPEN_RANGE.search(window):
+            continue
+        years += [int(y) for y in _YEAR.findall(window) if 1990 <= int(y) <= year]
     return max(years, default=None)
+
+
+def _open(url: str, fetch: Fetch) -> Page | None:
+    """https; если не открылся или отдал 404/5xx — ещё раз по http. None — не открылся никак."""
+    page = None
+    try:
+        page = fetch(_with_scheme(url, "https"))
+        if not _is_dead_status(page.status):
+            return page
+    except (BadCert, Unreachable):
+        pass
+    try:
+        alt = fetch(_with_scheme(url, "http"))
+    except (BadCert, Unreachable):
+        return page
+    return alt if page is None or not _is_dead_status(alt.status) else page
 
 
 def check_site(url: str, fetch: Fetch, year: int, rules: AuditRules) -> Audit:
@@ -92,29 +139,37 @@ def check_site(url: str, fetch: Fetch, year: int, rules: AuditRules) -> Audit:
         signals.append(signal)
         labels.append(label or _LABELS[signal])
 
-    try:
-        page = fetch(_with_scheme(url, "https"))
-    except (BadCert, Unreachable):
-        try:
-            page = fetch(_with_scheme(url, "http"))
-        except (BadCert, Unreachable):
-            return _dead(url)
+    page = _open(url, fetch)
+    root = _root(url)
+    if page is not None and _is_dead_status(page.status) and root:
+        # старая ссылка из 2ГИС на внутреннюю страницу — смотрим главную
+        home = _open(root, fetch)
+        if home is not None and not _is_dead_status(home.status):
+            page = home
+    if page is None:
+        return _dead(url)
     # решает, где сайт в итоге открылся: http://www → https://без www — HTTPS у сайта есть
     if page.final_url.lower().startswith("http://"):
         flag("no_https")
 
-    if page.status in _GONE or (page.status >= 500 and page.status not in _BLOCKED):
+    if _is_dead_status(page.status):
         return _dead(url)
     if page.status >= 400:
         return Audit(url, "unknown")
 
+    stub = False
     if page.html:
         if not _VIEWPORT.search(page.html):
-            flag("no_mobile")
+            # у заглушки/редиректа viewport'а нет, но о мобильной версии сайта это ничего не говорит
+            stub = _is_stub(page.html)
+            if not stub:
+                flag("no_mobile")
         latest = _copyright_year(page.html, year)
         if latest is not None and latest <= year - rules.old_copyright_years:
             flag("old_copyright", f"© {latest}")
 
+    if stub and not signals:
+        return Audit(url, "unknown")
     return Audit(url, "bad" if signals else "good", tuple(signals), tuple(labels))
 
 
@@ -127,8 +182,10 @@ def _get(url: str, timeout: float) -> requests.Response:
         except requests.exceptions.Timeout as e:
             if attempt == 2:
                 raise Unreachable(str(e)) from None
-        except requests.exceptions.RequestException as e:
+        except requests.exceptions.ConnectionError as e:
             raise Unreachable(str(e)) from None
+        # прочие ошибки (цикл редиректов, кривой URL из 2ГИС) — не доказательство, что сайт лежит:
+        # летят дальше, audit_sites засчитает их как «не проверен»
     raise AssertionError("unreachable")
 
 
@@ -153,7 +210,7 @@ def http_fetch(url: str, timeout: float) -> Page:
             if len(body) >= _MAX_BODY:
                 break
         return Page(resp.status_code, resp.url, _decode(body[:_MAX_BODY], resp, ctype))
-    except requests.exceptions.RequestException as e:
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
         raise Unreachable(str(e)) from None
     finally:
         resp.close()
