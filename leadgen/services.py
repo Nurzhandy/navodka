@@ -1,0 +1,115 @@
+"""Что продаёт агентство — и по каким признакам бизнесу это нужно.
+
+«Сайт» отбирается как раньше (qualify.py + site_audit.py + отзывы). Остальные услуги решаются здесь:
+по отзывам 2ГИС (чат-бот, онлайн-запись, работа с отзывами) или по карточке (Instagram).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+
+from leadgen.config import Rules
+from leadgen.models import Lead
+from leadgen.reviews import PAIN_KINDS, ReviewInsight, _plural, quotes_payload
+from leadgen.score import _by_threshold
+
+
+@dataclass(frozen=True)
+class Service:
+    key: str
+    sell: str  # «чтобы продать …» — винительный падеж
+    short: str  # метка в CRM
+    needs_reviews: bool
+    pain_kinds: tuple[str, ...] = ()
+
+
+SERVICES: dict[str, Service] = {s.key: s for s in (
+    Service("site", "сайт", "Сайт", needs_reviews=False),
+    Service("chatbot", "чат-бота для WhatsApp", "Чат-бот", needs_reviews=True, pain_kinds=("unreachable", "messenger")),
+    Service("booking", "онлайн-запись", "Онлайн-запись", needs_reviews=True, pain_kinds=("booking", "waiting")),
+    Service("reputation", "работу с отзывами", "Отзывы", needs_reviews=True),
+    Service("smm", "ведение Instagram", "Instagram", needs_reviews=False),
+)}
+DEFAULT = "site"
+
+
+@dataclass
+class Verdict:
+    reason: str
+    score: int
+    quotes: list[dict]
+
+
+def is_chain(lead: Lead, branches: Counter[str], rules: Rules) -> bool:
+    in_run = branches[lead.org_id] if lead.org_id else 0
+    return max(in_run, lead.branches or 0) > rules.max_branches
+
+
+def _audience(lead: Lead, rules: Rules, *, with_rating: bool = True) -> int:
+    """Насколько живой бизнес и легко ли до него достучаться: отзывы, рейтинг, WhatsApp/телефон."""
+    points = _by_threshold(lead.reviews, rules.reviews_points)
+    if with_rating:
+        points += _by_threshold(lead.rating, rules.rating_points)
+    if lead.whatsapp:
+        points += rules.contact_points["whatsapp"]
+    elif lead.phones:
+        points += rules.contact_points["phone"]
+    return points
+
+
+def review_candidates(leads: list[Lead], rules: Rules) -> list[Lead]:
+    """Чьи отзывы читать: самые обсуждаемые места с карточкой 2ГИС (у кого отзывов нет — боль не увидеть)."""
+    with_reviews = [lead for lead in leads if lead.twogis_url and lead.reviews > 0]
+    return sorted(with_reviews, key=lambda lead: -lead.reviews)[: rules.reviews.max_places]
+
+
+def _ordered_quotes(insight: ReviewInsight, kinds: tuple[str, ...]) -> list[dict]:
+    """Сначала цитаты про то, что продаёт агентство."""
+    quotes = quotes_payload(insight, limit=20)
+    return sorted(quotes, key=lambda q: q["kind"] not in kinds)[:5]
+
+
+def _pain_reason(insight: ReviewInsight, kinds: tuple[str, ...]) -> tuple[str, int]:
+    counts = Counter(p.kind for p in insight.pains if p.kind in kinds)
+    parts = [f"{PAIN_KINDS[k][0]} ({n})" if n > 1 else PAIN_KINDS[k][0] for k, n in counts.most_common()]
+    return ("Клиенты пишут: " + ", ".join(parts) if parts else ""), sum(counts.values())
+
+
+def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rules) -> Verdict | None:
+    """Лид ли этот бизнес для услуги агентства. None — нет признаков, что услуга ему нужна."""
+    if service == "smm":
+        if lead.instagram or "instagram" in lead.socials:
+            return None
+        others = sorted({k for k in lead.socials if k not in ("whatsapp",)})
+        reason = "Нет Instagram в карточке 2ГИС" + (f", есть только {', '.join(others)}" if others else "")
+        evidence = 15 if others else 20
+        return Verdict(reason, min(100, _audience(lead, rules) + evidence), [])
+
+    if insight is None:  # остальным услугам нужны отзывы
+        return None
+
+    if service == "reputation":
+        unanswered = insight.unanswered_negative
+        low = lead.rating is not None and lead.rating < 4.5 and lead.reviews >= 10
+        if not unanswered and not low:
+            return None
+        parts = []
+        if unanswered:
+            word = _plural(unanswered, "негативный отзыв", "негативных отзыва", "негативных отзывов")
+            parts.append(f"{unanswered} {word} без ответа владельца")
+        if low:
+            parts.append(f"рейтинг {lead.rating:.1f}".replace(".", ","))
+        evidence = (20 if unanswered >= 3 else 12 if unanswered else 0)
+        evidence += 10 if lead.rating is not None and lead.rating < 4.0 else 5 if low else 0
+        score = _audience(lead, rules, with_rating=False) + min(evidence, 25)
+        reason = ", ".join(parts)
+        quotes = quotes_payload(insight, unanswered=True) or quotes_payload(insight)
+        return Verdict(reason[0].upper() + reason[1:], min(100, score), quotes)
+
+    kinds = SERVICES[service].pain_kinds
+    reason, found = _pain_reason(insight, kinds)
+    if not found:
+        return None
+    evidence = 25 if found >= 2 else 15
+    return Verdict(reason, min(100, _audience(lead, rules) + evidence), _ordered_quotes(insight, kinds))

@@ -67,7 +67,12 @@ CREATE TABLE IF NOT EXISTS leads (
     note TEXT NOT NULL DEFAULT '',
     found_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    UNIQUE (agency_id, place_id)
+    base_score INTEGER,
+    pain TEXT NOT NULL DEFAULT '',
+    pain_quotes TEXT NOT NULL DEFAULT '[]',
+    reviews_checked INTEGER,
+    unanswered_negative INTEGER NOT NULL DEFAULT 0,
+    service TEXT NOT NULL DEFAULT 'site'
 );
 CREATE INDEX IF NOT EXISTS leads_by_agency ON leads (agency_id, status);
 CREATE INDEX IF NOT EXISTS searches_by_agency ON searches (agency_id, id);
@@ -86,7 +91,15 @@ COLUMNS = (
     ("leads", "pain_quotes", "TEXT NOT NULL DEFAULT '[]'"),
     ("leads", "reviews_checked", "INTEGER"),
     ("leads", "unanswered_negative", "INTEGER NOT NULL DEFAULT 0"),
+    ("searches", "service", "TEXT NOT NULL DEFAULT 'site'"),
+    ("leads", "service", "TEXT NOT NULL DEFAULT 'site'"),
 )
+
+# одно место — один лид на каждую услугу агентства (сайт и чат-бот для одной клиники — две разные продажи)
+UNIQUE_LEAD = "CREATE UNIQUE INDEX IF NOT EXISTS leads_one_per_service ON leads (agency_id, place_id, service)"
+_OLD_UNIQUE = "UNIQUE (agency_id, place_id)"
+_LEADS_START = SCHEMA.index("CREATE TABLE IF NOT EXISTS leads")
+_LEADS_DDL = SCHEMA[_LEADS_START:SCHEMA.index(");", _LEADS_START) + 2]
 
 
 def now() -> str:
@@ -174,6 +187,8 @@ class Database:
                     for table, column, kind in COLUMNS:
                         kind = kind.replace("INTEGER", "BIGINT")
                         c.raw.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {kind}")
+                    c.raw.execute("ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_agency_id_place_id_key")
+                    c.raw.execute(UNIQUE_LEAD)
             else:
                 c.raw.execute("PRAGMA journal_mode = WAL")
                 c.raw.executescript(SCHEMA)
@@ -182,3 +197,13 @@ class Database:
                         have = {r["name"] for r in c.raw.execute(f"PRAGMA table_info({table})")}
                         if column not in have:
                             c.raw.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                    ddl = c.raw.execute("SELECT sql FROM sqlite_master WHERE name = 'leads'").fetchone()["sql"]
+                    if _OLD_UNIQUE in ddl:  # в SQLite ограничение не снять — пересобираем таблицу
+                        cols = [r["name"] for r in c.raw.execute("PRAGMA table_info(leads)")]
+                        c.raw.execute("ALTER TABLE leads RENAME TO leads_old")
+                        c.raw.execute(_LEADS_DDL)
+                        names = ", ".join(cols)
+                        c.raw.execute(f"INSERT INTO leads ({names}) SELECT {names} FROM leads_old")
+                        c.raw.execute("DROP TABLE leads_old")
+                        c.raw.execute("CREATE INDEX IF NOT EXISTS leads_by_agency ON leads (agency_id, status)")
+                    c.raw.execute(UNIQUE_LEAD)

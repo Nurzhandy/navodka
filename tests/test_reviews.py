@@ -163,3 +163,18 @@ def test_booking_praise_in_five_star_review_is_not_pain():
 def test_ignoring_criticism_is_not_messenger_pain():
     text = "Поднял оценку за адекватный ответ (обычно в 2гис игнорируют критику)."
     assert kind(text, rating=3) is None
+
+
+def test_loyal_customer_is_not_messenger_pain():
+    assert kind("Хорошая клиника, много раз обращался (удаление зубов, чистка)", rating=5) is None
+
+
+def test_many_attempts_without_answer_is_messenger_pain():
+    text = "Писал им много раз, звонил почти 15 раз, они так и не ответили и не отправили."
+    assert kind(text, rating=1) == "messenger"
+
+
+def test_unanswered_negative_reviews_are_quoted():
+    insight = analyze([raw("Грубый администратор. Больше не придём.", rating=1),
+                       raw("Плохо", rating=2, answer="Извините"), raw("Отлично", rating=5)])
+    assert [p.quote for p in insight.unanswered] == ["Грубый администратор."]

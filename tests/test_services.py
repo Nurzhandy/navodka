@@ -1,0 +1,78 @@
+"""Услуги агентства: кому что нужно и почему."""
+
+from collections import Counter
+
+from leadgen.config import load_rules
+from leadgen.reviews import analyze
+from leadgen.services import SERVICES, evaluate, is_chain, review_candidates
+from tests.factories import lead
+
+RULES = load_rules("rules.yaml")
+
+
+def raw(text, rating=2, answer=None):
+    return {"placeId": "1", "text": text, "rating": rating, "officialAnswerText": answer,
+            "dateCreated": "2026-11-20T10:00:00+05:00", "reviewUrl": "https://2gis.kz/almaty/firm/1/tab/reviews"}
+
+
+BUSY = dict(reviews=250, rating=4.8, whatsapp="https://wa.me/77010000000", urls=["https://clinic.kz"])
+
+
+def test_five_services():
+    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm"]
+    assert SERVICES["chatbot"].sell == "чат-бота для WhatsApp"
+
+
+def test_chatbot_lead_even_with_good_site():
+    insight = analyze([raw("Не дозвониться никак"), raw("В ватсапе не отвечают уже неделю", rating=1)])
+    v = evaluate("chatbot", lead(**BUSY), insight, RULES)
+    assert v.reason == "Клиенты пишут: не дозвониться, не отвечают в WhatsApp и соцсетях"
+    assert v.score == 100  # 50 отзывы + 15 рейтинг + 15 WhatsApp + 25 боль = 105 → потолок
+    assert v.quotes[0]["kind"] in ("unreachable", "messenger")
+
+
+def test_chatbot_needs_contact_pain():
+    insight = analyze([raw("Не смогла записаться на удобное время")])
+    assert evaluate("chatbot", lead(**BUSY), insight, RULES) is None
+    assert evaluate("chatbot", lead(**BUSY), None, RULES) is None  # отзывы не прочитаны — не гадаем
+
+
+def test_booking_quotes_put_booking_first():
+    insight = analyze([raw("Не дозвониться"), raw("Записали не на то время"), raw("Прождали час в коридоре")])
+    v = evaluate("booking", lead(**BUSY), insight, RULES)
+    assert v.reason == "Клиенты пишут: сложно записаться, долгое ожидание"
+    assert [q["kind"] for q in v.quotes][:2] == ["booking", "waiting"]
+
+
+def test_reputation_unanswered_and_low_rating():
+    insight = analyze([raw("Грубо", rating=1), raw("Плохо", rating=2), raw("Ужас", rating=1),
+                       raw("Не очень", rating=2, answer="Извините")])
+    v = evaluate("reputation", lead(reviews=40, rating=3.9), insight, RULES)
+    assert v.reason == "3 негативных отзыва без ответа владельца, рейтинг 3,9"
+    assert v.score == 25 + 25  # 40 отзывов + потолок доказательств (20 + 10 → 25)
+
+
+def test_reputation_skips_calm_business():
+    insight = analyze([raw("Отлично", rating=5)])
+    assert evaluate("reputation", lead(reviews=40, rating=4.8), insight, RULES) is None
+
+
+def test_smm_when_no_instagram():
+    v = evaluate("smm", lead(reviews=60, rating=4.6, whatsapp="https://wa.me/77010000000"), None, RULES)
+    assert v.reason == "Нет Instagram в карточке 2ГИС" and v.score == 40 + 15 + 15 + 20
+    other = evaluate("smm", lead(socials={"vkontakte": "https://vk.com/x"}), None, RULES)
+    assert other.reason == "Нет Instagram в карточке 2ГИС, есть только vkontakte"
+    assert evaluate("smm", lead(instagram="https://instagram.com/x"), None, RULES) is None
+
+
+def test_chain_and_review_candidates():
+    big = lead(place_id="a", org_id="o", branches=40)
+    assert is_chain(big, Counter(), RULES)
+    leads = [lead(place_id=str(i), reviews=i * 10) for i in range(5)] + [lead(place_id="x", reviews=99, twogis_url="")]
+    assert [x.place_id for x in review_candidates(leads, RULES)] == ["4", "3", "2", "1"]
+
+
+def test_reputation_quotes_unanswered_reviews():
+    insight = analyze([raw("Хамят на ресепшене. Не рекомендую.", rating=1)])
+    v = evaluate("reputation", lead(reviews=40, rating=4.7), insight, RULES)
+    assert v.quotes[0]["quote"] == "Хамят на ресепшене." and v.quotes[0]["kind"] == "unanswered"

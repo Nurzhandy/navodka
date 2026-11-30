@@ -274,7 +274,7 @@ def test_csv_export_escapes_formulas(client):
     assert r.status_code == 200
     assert "attachment" in r.headers["content-disposition"]
     text = r.content.decode("utf-8-sig")
-    assert text.splitlines()[0].startswith("Балл,Название")
+    assert text.splitlines()[0].startswith("Услуга,Балл,Название")
     assert "'=HYPERLINK" in text and lead["name"] in text
 
 
@@ -426,3 +426,94 @@ def test_site_wide_monthly_cap(tmp_path, monkeypatch):
     register(b, email="b@x.kz")
     r = search(b, limit=50)
     assert r.status_code == 429 and "лимит сервиса" in r.json()["detail"]
+
+
+# --- услуги агентства ---
+
+CLINIC_WITH_SITE = "70000001000002"  # у «Клиника Пример» нормальный сайт: для услуги «сайт» это не лид
+
+
+def names(client, **params):
+    return {x["name"]: x for x in client.get("/api/leads", params=params).json()["leads"]}
+
+
+def test_chatbot_finds_business_with_good_site(tmp_path):
+    reviews = FakeReviews(items=[
+        review(CLINIC_WITH_SITE, "Невозможно дозвониться до регистратуры", rating=1),
+        review(CLINIC_WITH_SITE, "В ватсапе не отвечают", rating=2),
+        review("70000001000005", "Отличный врач", rating=5),
+    ])
+    c = make_client(tmp_path, reviews=reviews)
+    register(c)
+    assert "Клиника Пример" not in names(c) and search(c).json()["status"] == "done"
+    assert "Клиника Пример" not in names(c)  # как «сайт» не подходит
+
+    run = search(c, service="chatbot").json()
+    assert run["status"] == "done" and run["service"] == "chatbot"
+    urls, _ = reviews.started[-1]
+    assert len(urls) == 4  # отзывы читаем у всех мест с отзывами, есть ли сайт — не важно
+    leads = names(c, service="chatbot")
+    assert list(leads) == ["Клиника Пример"]
+    lead = leads["Клиника Пример"]
+    assert lead["reason"] == "Клиенты пишут: не дозвониться, не отвечают в WhatsApp и соцсетях"
+    assert lead["service"] == "chatbot" and lead["pain_quotes"][0]["kind"] == "unreachable"
+
+
+def test_smm_needs_no_reviews(tmp_path):
+    reviews = FakeReviews()
+    c = make_client(tmp_path, reviews=reviews)
+    register(c)
+    run = search(c, service="smm").json()
+    assert run["status"] == "done" and reviews.started == []
+    assert set(names(c)) == {"Клиника Пример", "Дантист без сайта", "Дантист без сайта, филиал 2"}
+    assert names(c)["Дантист без сайта"]["reason"] == "Нет Instagram в карточке 2ГИС"
+
+
+def test_same_place_is_a_lead_for_each_service(client):
+    search(client)
+    search(client, service="smm")
+    data = client.get("/api/leads").json()
+    assert data["by_service"]["site"] > 0 and data["by_service"]["smm"] == 3
+    both = [x for x in data["leads"] if x["name"] == "Дантист без сайта"]
+    assert sorted(x["service"] for x in both) == ["site", "smm"]
+    assert {x["service"] for x in client.get("/api/leads", params={"service": "smm"}).json()["leads"]} == {"smm"}
+    assert client.get("/api/leads", params={"service": "nope"}).status_code == 400
+    assert client.get("/api/leads.csv", params={"service": "smm"}).content.decode("utf-8-sig").count("Instagram,") >= 3
+
+
+def test_unknown_service_rejected(client):
+    assert search(client, service="crypto").status_code == 422
+
+
+def test_review_services_unavailable_without_reviews(client):
+    me = client.get("/api/me").json()
+    available = {s["key"]: s["available"] for s in me["services"]}
+    assert available == {"site": True, "chatbot": False, "booking": False, "reputation": False, "smm": True}
+    r = search(client, service="booking")
+    assert r.status_code == 400 and "отзывам" in r.json()["detail"]
+
+
+def test_old_sqlite_unique_rebuilt_and_data_kept(tmp_path):
+    import sqlite3
+
+    from web.db import SCHEMA, Database
+    path = tmp_path / "old.db"
+    raw = sqlite3.connect(path)
+    # таблица лидов, как в базах до услуг: без колонки service и с уникальностью «агентство + место»
+    old = SCHEMA.replace("    service TEXT NOT NULL DEFAULT 'site'\n", "    UNIQUE (agency_id, place_id)\n")
+    raw.executescript(old)
+    raw.execute("INSERT INTO agencies (name, email, pw_hash, created_at) VALUES ('A', 'a@x', 'h', 't')")
+    raw.execute("INSERT INTO leads (agency_id, place_id, name, found_at, updated_at, note) "
+                "VALUES (1, 'p1', 'Клиника', 't', 't', 'заметка')")
+    raw.commit()
+    raw.close()
+    Database(path).init()
+    conn = sqlite3.connect(path)
+    ddl = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'leads'").fetchone()[0]
+    assert "UNIQUE (agency_id, place_id)" not in ddl
+    assert conn.execute("SELECT name, note, service FROM leads").fetchall() == [("Клиника", "заметка", "site")]
+    conn.execute("INSERT INTO leads (agency_id, place_id, name, found_at, updated_at, service) "
+                 "VALUES (1, 'p1', 'Клиника', 't', 't', 'smm')")  # другая услуга — можно
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO leads (agency_id, place_id, name, found_at, updated_at, service) "
+                     "VALUES (1, 'p1', 'Клиника', 't', 't', 'smm')")

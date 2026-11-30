@@ -10,6 +10,8 @@ const state = {
   stage: "",
   q: "",
   painOnly: false,
+  service: "",       // фильтр CRM по услуге
+  byService: {},
   withPain: 0,
   runs: [],
   pollTimer: null,
@@ -136,6 +138,8 @@ function toast(text) {
 }
 
 const statusLabel = (key) => (state.me?.statuses || {})[key] || key;
+const serviceShort = (key) => (state.me?.services || []).find((s) => s.key === key)?.short || key;
+const manyServices = () => Object.keys(state.byService).length > 1;
 
 // ---------- вход ----------
 
@@ -200,6 +204,15 @@ async function enterApp(me) {
   $("#agency-name").textContent = me.agency;
   $("#demo-note").hidden = !me.demo;
 
+  const svc = $("#service");
+  svc.replaceChildren(...me.services.map((s) => el("option", {
+    value: s.key, text: s.available ? s.sell : `${s.sell} (нет в демо)`, disabled: !s.available,
+  })));
+  let saved = "site";
+  try { saved = localStorage.getItem("navodka-service") || "site"; } catch { /* приватный режим */ }
+  const ok = me.services.find((s) => s.key === saved && s.available);
+  svc.value = ok ? saved : "site";
+
   const sel = $("#limit");
   sel.replaceChildren(...LIMITS.filter((n) => n <= me.max_limit).map((n) => el("option", { value: n, text: String(n) })));
   sel.value = String(Math.min(200, me.max_limit));
@@ -215,7 +228,10 @@ async function enterApp(me) {
 async function startSearch(e) {
   e.preventDefault();
   const f = e.currentTarget.elements;
-  const body = { niche: f.niche.value.trim(), city: f.city.value.trim(), limit: Number(f.limit.value) };
+  const body = {
+    niche: f.niche.value.trim(), city: f.city.value.trim(), limit: Number(f.limit.value), service: f.service.value,
+  };
+  try { localStorage.setItem("navodka-service", body.service); } catch { /* не страшно */ }
   const err = $("#finder-error");
   if (body.niche.length < 2) { err.textContent = FIELD_HINTS.niche; f.niche.focus(); return; }
   if (body.city.length < 2) { err.textContent = FIELD_HINTS.city; f.city.focus(); return; }
@@ -268,8 +284,8 @@ function stopPolling() { clearTimeout(state.pollTimer); state.pollTimer = null; 
 function runResult(r) {
   if (ACTIVE.includes(r.status)) {
     const text = r.status === "reviews"
-      ? `Нашёл ${r.leads} ${plural(r.leads, "подходящее место", "подходящих места", "подходящих мест")}, читаю их отзывы в 2ГИС`
-      : "Ищу в 2ГИС и проверяю сайты. Обычно 1–3 минуты.";
+      ? `Читаю отзывы в 2ГИС у ${r.leads} ${plural(r.leads, "места", "мест", "мест")}`
+      : "Ищу места в 2ГИС. Обычно 1–3 минуты.";
     return [el("span", { text }), el("span", { class: "run-progress", "aria-hidden": "true" })];
   }
   if (r.status === "error") return r.error || "Поиск остановился с ошибкой";
@@ -287,7 +303,8 @@ function renderRuns() {
     const cls = r.status === "done" ? "is-done" : r.status === "error" ? "is-error" : "is-running";
     return el("li", { class: `run ${cls}` },
       el("span", { class: "run-mark", "aria-hidden": "true" }),
-      el("span", { class: "run-what", text: `${r.niche}, ${r.city}`, title: `${r.niche}, ${r.city}` }),
+      el("span", { class: "run-what", title: `${r.niche}, ${r.city}` }, `${r.niche}, ${r.city}`,
+        el("span", { class: "service-tag", text: serviceShort(r.service) })),
       el("span", { class: "run-result" }, runResult(r)),
       el("span", { class: "run-when", text: fmtWhen(r.created_at) }),
     );
@@ -301,16 +318,33 @@ async function loadLeads(freshSearchId) {
   if (state.stage) params.set("status", state.stage);
   if (state.q) params.set("q", state.q);
   if (state.painOnly) params.set("pain", "true");
+  if (state.service) params.set("service", state.service);
   const data = await api("/api/leads" + (params.size ? "?" + params : ""));
   state.leads = data.leads;
   state.counts = data.counts;
   state.total = data.total;
   state.withPain = data.with_pain;
+  state.byService = data.by_service || {};
+  renderServiceFilter();
   $("#pain-toggle").hidden = !(state.me.reviews || state.withPain);
   $("#pain-count").textContent = String(state.withPain);
   $("#export").href = "/api/leads.csv" + (params.size ? "?" + params : "");
   renderStages();
   renderLeads(freshSearchId);
+}
+
+function renderServiceFilter() {
+  const wrap = $("#service-filter-wrap");
+  wrap.hidden = !manyServices() && !state.service;
+  if (wrap.hidden) return;
+  const total = Object.values(state.byService).reduce((a, b) => a + b, 0);
+  const opts = [el("option", { value: "", text: `Все услуги (${total})` })];
+  for (const s of state.me.services) {
+    if (state.byService[s.key]) opts.push(el("option", { value: s.key, text: `${s.short} (${state.byService[s.key]})` }));
+  }
+  const sel = $("#service-filter");
+  sel.replaceChildren(...opts);
+  sel.value = state.service;
 }
 
 function renderStages() {
@@ -388,9 +422,14 @@ function renderLeads(freshSearchId) {
         lead.note ? el("div", { class: "lead-note", text: lead.note }) : null,
       ),
       el("td", { class: "c-reason" },
+        manyServices() && !state.service
+          ? el("span", { class: "lead-service" }, el("span", { class: "service-tag", text: serviceShort(lead.service) }))
+          : null,
         el("span", { class: "lead-reason", text: lead.reason }),
         siteHost ? el("span", { class: "lead-site", text: siteHost }) : null,
-        lead.pain ? el("span", { class: "pain lead-pain", text: `В отзывах: ${lead.pain}` }) : null,
+        // у чат-бота и онлайн-записи причина — это и есть жалоба из отзывов, второй раз не повторяем
+        lead.pain && !["chatbot", "booking"].includes(lead.service)
+          ? el("span", { class: "pain lead-pain", text: `В отзывах: ${lead.pain}` }) : null,
       ),
       el("td", { class: "c-rating" },
         el("div", { class: "lead-rating", text: fmtRating(lead.rating) }),
@@ -469,6 +508,7 @@ function renderDrawer() {
 
   const site = safeUrl(lead.site);
   const facts = [
+    ["Услуга", serviceShort(lead.service)],
     ["Адрес", lead.address || "—"],
     ["Телефон", lead.phone || "—"],
     ["Сайт или страница", site ? el("a", { href: site, target: "_blank", rel: "noopener noreferrer", text: hostOf(lead.site) }) : "нет"],
@@ -556,6 +596,11 @@ function init() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.open) closeDrawer();
     trapFocus(e);
+  });
+
+  $("#service-filter").addEventListener("change", (e) => {
+    state.service = e.target.value;
+    loadLeads().catch((ex) => toast(ex.message));
   });
 
   $("#pain-only").addEventListener("change", (e) => {

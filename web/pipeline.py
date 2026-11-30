@@ -14,15 +14,18 @@ from __future__ import annotations
 import csv
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
 
 from leadgen.config import Rules, Settings
+from leadgen.models import Lead, normalize
+from leadgen.qualify import Qualification, branch_counts
 from leadgen.reviews import ReviewInsight, by_place, quotes_payload, rescore
-from leadgen.sheets import COLUMNS
+from leadgen.services import SERVICES, evaluate, is_chain, review_candidates
+from leadgen.sheets import COLUMNS, to_row
 from leadgen.site_audit import Fetch
 from leadgen.sources.twogis_apify import SourceError, places_from_items
 from run import Summary, process
@@ -225,6 +228,11 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
         _update(c, search_id, status="places", places_run=token)
         status, s = "places", {**dict(s), "places_run": token}
 
+    service = s["service"] or "site"
+    if service != "site":
+        _service_step(c, s, status, ctx, service)
+        return
+
     if status == "places":
         items = ctx.places.result(s["places_run"], s["city"], s["place_limit"])
         if items is None:
@@ -255,6 +263,68 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
         _finish(c, s, rows, by_place(items), review_ids, ctx.rules)
 
 
+def _service_step(c: Conn, s: Any, status: str, ctx: Context, service: str) -> None:
+    """Чат-бот, онлайн-запись, отзывы, Instagram: смотрим все места (кроме сетей), доказательство — в отзывах."""
+    if status == "places":
+        items = ctx.places.result(s["places_run"], s["city"], s["place_limit"])
+        if items is None:
+            return
+        leads = [lead for lead in (_safe_normalize(raw) for raw in items) if lead]
+        branches = branch_counts(leads)
+        leads = [lead for lead in leads if not is_chain(lead, branches, ctx.rules)]
+        if not SERVICES[service].needs_reviews:
+            _update(c, s["id"], found=len(items))
+            _finish_service(c, s, service, leads, {}, set(), ctx.rules)
+            return
+        targets = review_candidates(leads, ctx.rules)
+        if not targets or ctx.reviews is None:
+            _update(c, s["id"], found=len(items))
+            _finish_service(c, s, service, leads, {}, set(), ctx.rules, reviews_failed=ctx.reviews is None)
+            return
+        token = ctx.reviews.start([lead.twogis_url for lead in targets], ctx.rules.reviews.per_place)
+        payload = json.dumps({"leads": [asdict(lead) for lead in targets]}, ensure_ascii=False)
+        _update(c, s["id"], found=len(items), leads=len(targets), status="reviews", reviews_run=token, payload=payload)
+        status, s = "reviews", {**dict(s), "reviews_run": token, "payload": payload}
+
+    if status == "reviews":
+        leads = [Lead(**d) for d in json.loads(s["payload"] or "{}").get("leads", [])]
+        ids = {lead.place_id for lead in leads}
+        try:
+            items = ctx.reviews.result(s["reviews_run"]) if ctx.reviews else []
+        except SourceError as e:
+            log.warning("Отзывы для поиска %s не получены: %s", s["id"], e)
+            _finish_service(c, s, service, leads, {}, set(), ctx.rules, reviews_failed=True)
+            return
+        if items is None:
+            return
+        _finish_service(c, s, service, leads, by_place(items), ids, ctx.rules)
+
+
+def _safe_normalize(raw: dict[str, Any]) -> Lead | None:
+    try:
+        return normalize(raw)
+    except Exception as e:  # одна странная карточка не должна валить весь поиск
+        log.warning("Пропущена битая карточка %s: %s", raw.get("placeId"), e)
+        return None
+
+
+def _finish_service(
+    c: Conn, s: Any, service: str, leads: list[Lead], insights: dict[str, ReviewInsight], review_ids: set[str],
+    rules: Rules, *, reviews_failed: bool = False,
+) -> None:
+    rows, per_row = [], {}
+    for lead in leads:
+        insight = insights.get(lead.place_id) or (ReviewInsight() if lead.place_id in review_ids else None)
+        verdict = evaluate(service, lead, insight, rules)
+        if verdict is None:
+            continue
+        q = Qualification(True, service, verdict.reason)
+        rows.append(to_row(lead, q, verdict.score, s["niche"], date.today()))
+        per_row[lead.place_id] = (insight, verdict.quotes)
+    _finish(c, s, rows, {}, set(), rules, reviews_failed=reviews_failed, service=service, per_row=per_row,
+            checked=len(review_ids) if insights or review_ids else 0)
+
+
 def _review_targets(rows: list[list[Any]], rules: Rules) -> list[tuple[str, str]]:
     """Лучшие лиды поиска, у которых есть ссылка на карточку 2ГИС: (placeId, ссылка)."""
     idx_score, idx_url, idx_pid = COLUMNS.index("Балл"), COLUMNS.index("Ссылка 2ГИС"), COLUMNS.index("placeId")
@@ -266,9 +336,9 @@ _INSERT = """
 INSERT INTO leads (
     agency_id, search_id, place_id, score, base_score, name, category, city, address, phone, whatsapp, instagram,
     site, reason, rating, reviews, twogis_url, niche, pain, pain_quotes, reviews_checked, unanswered_negative,
-    status, note, found_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
-ON CONFLICT (agency_id, place_id) DO NOTHING
+    service, status, note, found_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)
+ON CONFLICT (agency_id, place_id, service) DO NOTHING
 """
 
 
@@ -281,31 +351,40 @@ def _num(value: Any, kind: type) -> Any:
 
 def _finish(
     c: Conn, s: Any, rows: list[list[Any]], insights: dict[str, ReviewInsight], review_ids: set[str],
-    rules: Rules, *, reviews_failed: bool = False,
+    rules: Rules, *, reviews_failed: bool = False, service: str = "site",
+    per_row: dict[str, tuple[ReviewInsight | None, list[dict]]] | None = None, checked: int | None = None,
 ) -> None:
-    added = checked = 0
+    """Лиды в CRM. per_row — для услуг кроме сайта: балл уже посчитан, цитаты отобраны под услугу."""
+    added = counted = 0
     stamp = now()
     with c.tx():
         for row in rows:
             v = dict(zip(COLUMNS, row))
             pid = str(v["placeId"])
-            # место отдали на проверку, а отзывов с текстом нет — это тоже результат: боли не видно
-            insight = insights.get(pid) or (ReviewInsight() if pid in review_ids else None)
             base = _num(v["Балл"], int) or 0
-            checked += insight is not None
+            if per_row is not None:
+                insight, quotes = per_row[pid]
+                score = base
+            else:
+                # место отдали на проверку, а отзывов с текстом нет — это тоже результат: боли не видно
+                insight = insights.get(pid) or (ReviewInsight() if pid in review_ids else None)
+                quotes = quotes_payload(insight) if insight else []
+                score = rescore(base, insight, rules.reviews)
+            counted += insight is not None
             cur = c.execute(_INSERT, (
-                s["agency_id"], s["id"], pid, rescore(base, insight, rules.reviews), base,
+                s["agency_id"], s["id"], pid, score, base,
                 v["Название"] or "", v["Рубрика"] or "", v["Город"] or "", v["Адрес"] or "", v["Телефон"] or "",
                 v["WhatsApp"] or "", v["Instagram"] or "", v["Что вместо сайта"] or "", v["Причина"] or "",
                 _num(v["Рейтинг"], float), _num(v["Отзывы"], int) or 0, v["Ссылка 2ГИС"] or "", v["Ниша"] or "",
                 insight.summary() if insight else "",
-                json.dumps(quotes_payload(insight) if insight else [], ensure_ascii=False),
+                json.dumps(quotes, ensure_ascii=False),
                 insight.checked if insight else None, insight.unanswered_negative if insight else 0,
-                stamp, stamp,
+                service, stamp, stamp,
             ))
             added += cur.rowcount
         c.execute(
-            """UPDATE searches SET status = 'done', added = ?, duplicates = ?, reviews_checked = ?, reviews_failed = ?,
-               payload = NULL, finished_at = ? WHERE id = ?""",
-            (added, len(rows) - added, checked, int(reviews_failed), stamp, s["id"]),
+            """UPDATE searches SET status = 'done', leads = ?, added = ?, duplicates = ?, reviews_checked = ?,
+               reviews_failed = ?, payload = NULL, finished_at = ? WHERE id = ?""",
+            (len(rows), added, len(rows) - added, counted if checked is None else checked, int(reviews_failed),
+             stamp, s["id"]),
         )

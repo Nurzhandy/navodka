@@ -19,8 +19,8 @@
   <main class="auth" id="auth" hidden>
     <section class="auth-pane">
       <p class="wordmark">Наводка</p>
-      <h1 class="auth-title">Бизнесы, которым нужен ваш сайт</h1>
-      <p class="auth-lead">Наводка проверяет 2ГИС: у кого сайта нет или он не открывается на телефоне, и читает отзывы — где клиенты жалуются, что не могут дозвониться или записаться. Каждый лид приходит с баллом, цитатой из отзыва и WhatsApp.</p>
+      <h1 class="auth-title">Бизнесы, которым нужна ваша услуга</h1>
+      <p class="auth-lead">Выберите, что продаёт ваше агентство: сайт, чат-бота для WhatsApp, онлайн-запись, работу с отзывами или ведение Instagram. Наводка найдёт в 2ГИС тех, кому это нужно, и покажет доказательство — например, отзыв клиента «невозможно дозвониться».</p>
 
       <div class="auth-switch" role="tablist" aria-label="Вход или регистрация">
         <button type="button" role="tab" id="tab-login" aria-selected="true" data-mode="login">Вход</button>
@@ -95,6 +95,11 @@
           <span class="visually-hidden">Город</span>
           <input name="city" list="cities" placeholder="Алматы" required maxlength="60" autocomplete="off">
         </label>
+        <span class="finder-word">чтобы продать</span>
+        <label class="inline-field inline-service">
+          <span class="visually-hidden">Какую услугу вы продаёте</span>
+          <select name="service" id="service"></select>
+        </label>
         <span class="finder-word">и проверить до</span>
         <label class="inline-field inline-narrow">
           <span class="visually-hidden">Сколько мест проверить</span>
@@ -126,6 +131,10 @@
           <label class="search">
             <span class="visually-hidden">Поиск по лидам</span>
             <input type="search" id="q" placeholder="Название, адрес, заметка" autocomplete="off">
+          </label>
+          <label class="service-filter" id="service-filter-wrap" hidden>
+            <span class="visually-hidden">Услуга</span>
+            <select id="service-filter"></select>
           </label>
           <a class="btn btn-quiet" id="export" href="/api/leads.csv" download>Скачать для Excel</a>
         </div>

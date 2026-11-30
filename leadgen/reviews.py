@@ -34,9 +34,13 @@ PAIN_KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
         rf"{_CHAT}\s+{_GAP}(?:не\s+отвеч|не\s+ответ|игнор|молч|прочита{_W}\s+и\s+не)",
         rf"(?:не\s+отвеч{_W}|не\s+ответил{_W}|игнорир{_W})\s+{_GAP}{_CHAT}",
         rf"(?:написал{_W}|пишу|писал{_W})\s+{_GAP}(?:ответа\s+нет|без\s+ответа|никто\s+не\s+ответ|не\s+ответил)",
+        # «писал им много раз, звонил почти 15 раз, они так и не ответили»
+        rf"(?:писал{_W}|звонил{_W}|обращал{_W})\s+(?:\S+\s+){{0,10}}?так\s+и\s+не\s+(?:ответил|перезвонил)",
         r"(?:хабарлама|ватсап|whatsapp)\w*\s+(?:\S+\s+){0,3}?жауап\s+(?:бермейді|бермеді|жоқ)",
         # «три раза обращалась по ватсапу» — раз пришлось повторять, значит не ответили
-        rf"(?:два|три|несколько|много|\d+)\s+раз{_W}\s+(?:\S+\s+){{0,2}}?(?:писал|обращал|звонил|напомина){_W}",
+        # «много раз обращался» без канала — это постоянный клиент, а не жалоба
+        rf"(?:два|три|несколько|много|\d+)\s+раз{_W}\s+(?:\S+\s+){{0,2}}?(?:писал|обращал|звонил|напомина){_W}"
+        rf"\s+(?:\S+\s+)?(?:по\s+|в\s+)?{_CHAT}",
         # «игнорят и не отвечают», «игнорируют сообщения» — но не «игнорируют критику»
         r"\bигнор\w*\s+(?:\S+\s+){0,3}?(?:не\s+отвеч|сообщени|звонк|вопрос|запрос|письм)",
     )),
@@ -111,6 +115,7 @@ class ReviewInsight:
     negative: int = 0
     unanswered_negative: int = 0
     last_review: str = ""
+    unanswered: list[Pain] = field(default_factory=list)  # негатив без ответа владельца — цитатами
 
     def kinds(self) -> Counter[str]:
         return Counter(p.kind for p in self.pains)
@@ -196,6 +201,9 @@ def analyze(raw_reviews: list[dict[str, Any]]) -> ReviewInsight:
             insight.negative += 1
             if not review.answered:
                 insight.unanswered_negative += 1
+                insight.unanswered.append(Pain("unanswered", "негатив без ответа владельца",
+                                               _quote(review.text, review.text[:12]), review.rating,
+                                               review.date, review.url))
         pain = find_pain(review)
         # в отзыве на 5★ «долго ждал, но оно того стоило» и «спасибо за переносы записи» — не боль;
         # а «не дозвониться» и «не отвечают в WhatsApp» — боль при любой оценке
@@ -233,8 +241,10 @@ def rescore(base: int, insight: ReviewInsight | None, rules: ReviewRules) -> int
     return max(0, min(100, round(base * rules.base_weight) + review_points(insight, rules)))
 
 
-def quotes_payload(insight: ReviewInsight, limit: int = 5) -> list[dict[str, Any]]:
+def quotes_payload(insight: ReviewInsight, limit: int = 5, *, unanswered: bool = False) -> list[dict[str, Any]]:
+    """Цитаты для CRM: боль (по умолчанию) или негативные отзывы, на которые владелец не ответил."""
+    source = insight.unanswered if unanswered else insight.pains
     return [
         {"kind": p.kind, "label": p.label, "quote": p.quote, "rating": p.rating, "date": p.date[:10], "url": p.url}
-        for p in insight.pains[:limit]
+        for p in source[:limit]
     ]

@@ -20,6 +20,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from leadgen.config import Settings, load_rules, load_settings
+from leadgen.services import DEFAULT as DEFAULT_SERVICE
+from leadgen.services import SERVICES
 from leadgen.site_audit import Fetch, http_fetch
 from web import auth
 from web.db import STATUSES, Conn, Database, now
@@ -32,11 +34,11 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LEAD_FIELDS = (
     "id", "score", "base_score", "name", "category", "city", "address", "phone", "whatsapp", "instagram", "site",
     "reason", "rating", "reviews", "twogis_url", "niche", "status", "note", "found_at", "search_id", "pain",
-    "reviews_checked", "unanswered_negative",
+    "reviews_checked", "unanswered_negative", "service",
 )
 SEARCH_FIELDS = (
     "id", "city", "niche", "place_limit", "status", "demo", "found", "leads", "added", "duplicates", "error",
-    "created_at", "finished_at", "reviews_checked", "reviews_failed",
+    "created_at", "finished_at", "reviews_checked", "reviews_failed", "service",
 )
 STATUS_LABELS = {
     "new": "Новый", "contacted": "Написали", "replied": "Ответил", "call": "Созвон", "won": "Сделка", "lost": "Отказ",
@@ -74,6 +76,14 @@ class NewSearch(BaseModel):
     city: str = Field(min_length=2, max_length=60)
     niche: str = Field(min_length=2, max_length=80)
     limit: int = Field(ge=10, le=500)
+    service: str = DEFAULT_SERVICE
+
+    @field_validator("service")
+    @classmethod
+    def _service(cls, v: str) -> str:
+        if v not in SERVICES:
+            raise ValueError("Неизвестная услуга")
+        return v
 
     @field_validator("city", "niche")
     @classmethod
@@ -197,6 +207,8 @@ def create_app(
         return {
             "agency": agency["name"], "email": agency["email"], "demo": demo, "reviews": ctx.reviews is not None,
             "max_limit": max_limit, "statuses": STATUS_LABELS,
+            "services": [{"key": sv.key, "sell": sv.sell, "short": sv.short,
+                          "available": ctx.reviews is not None or not sv.needs_reviews} for sv in SERVICES.values()],
         }
 
     # --- вход ---
@@ -260,6 +272,9 @@ def create_app(
     def start_search(body: NewSearch, agency: Agency, c: DB) -> dict[str, Any]:
         if body.limit > max_limit:
             raise HTTPException(400, f"За один поиск можно проверить до {max_limit} мест")
+        if SERVICES[body.service].needs_reviews and ctx.reviews is None:
+            raise HTTPException(400, "Эта услуга ищет клиентов по отзывам 2ГИС, а в демо-режиме они недоступны. "
+                                     "Выберите сайт или Instagram.")
         if _active_ids(c, agency["id"]):
             raise HTTPException(409, "Предыдущий поиск ещё идёт. Дождитесь его результатов.")
         month = datetime.now(UTC).strftime("%Y-%m")
@@ -281,17 +296,22 @@ def create_app(
             raise HTTPException(429, "Поиск временно недоступен: исчерпан месячный лимит сервиса. Напишите нам.")
         with c.tx():
             search_id = c.execute(
-                """INSERT INTO searches (agency_id, city, niche, place_limit, status, demo, created_at)
-                   VALUES (?, ?, ?, ?, 'queued', ?, ?) RETURNING id""",
-                (agency["id"], body.city, body.niche, body.limit, int(demo), now()),
+                """INSERT INTO searches (agency_id, city, niche, place_limit, status, demo, created_at, service)
+                   VALUES (?, ?, ?, ?, 'queued', ?, ?, ?) RETURNING id""",
+                (agency["id"], body.city, body.niche, body.limit, int(demo), now(), body.service),
             ).fetchone()["id"]
         advance(db, search_id, ctx)  # запускаем Apify сразу; демо успевает целиком
         return _row(c.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone(), SEARCH_FIELDS)
 
     # --- CRM ---
 
-    def _leads(c: Conn, agency_id: int, status: str | None, q: str | None, pain: bool) -> list[Any]:
+    def _leads(
+        c: Conn, agency_id: int, status: str | None, q: str | None, pain: bool, service: str | None = None,
+    ) -> list[Any]:
         sql, args = "SELECT * FROM leads WHERE agency_id = ?", [agency_id]
+        if service:
+            sql += " AND service = ?"
+            args.append(service)
         if status:
             sql += " AND status = ?"
             args.append(status)
@@ -305,15 +325,18 @@ def create_app(
             args += [like] * 5
         return c.execute(sql + " ORDER BY score DESC, id DESC LIMIT 5000", args).fetchall()
 
-    def _check_status(status: str | None) -> None:
+    def _check_status(status: str | None, service: str | None = None) -> None:
         if status and status not in STATUSES:
             raise HTTPException(400, "Неизвестный статус")
+        if service and service not in SERVICES:
+            raise HTTPException(400, "Неизвестная услуга")
 
     @app.get("/api/leads")
     def list_leads(
         agency: Agency, c: DB, status: str | None = None, q: str | None = None, pain: bool = False,
+        service: str | None = None,
     ) -> dict[str, Any]:
-        _check_status(status)
+        _check_status(status, service)
         counts = dict.fromkeys(STATUSES, 0)
         rows = c.execute("SELECT status, COUNT(*) AS n FROM leads WHERE agency_id = ? GROUP BY status", (agency["id"],))
         for r in rows.fetchall():
@@ -321,8 +344,12 @@ def create_app(
         with_pain = c.execute(
             "SELECT COUNT(*) AS n FROM leads WHERE agency_id = ? AND pain != ''", (agency["id"],)
         ).fetchone()["n"]
+        by_service = {r["service"]: r["n"] for r in c.execute(
+            "SELECT service, COUNT(*) AS n FROM leads WHERE agency_id = ? GROUP BY service", (agency["id"],)
+        ).fetchall()}
         return {
-            "leads": [_lead(r) for r in _leads(c, agency["id"], status, q, pain)],
+            "leads": [_lead(r) for r in _leads(c, agency["id"], status, q, pain, service)],
+            "by_service": by_service,
             "counts": counts,
             "total": sum(counts.values()),
             "with_pain": with_pain,
@@ -346,17 +373,19 @@ def create_app(
     @app.get("/api/leads.csv")
     def export_leads(
         agency: Agency, c: DB, status: str | None = None, q: str | None = None, pain: bool = False,
+        service: str | None = None,
     ) -> StreamingResponse:
-        _check_status(status)
+        _check_status(status, service)
         buf = io.StringIO()
         buf.write("﻿")  # Excel узнаёт UTF-8
         w = csv.writer(buf)
-        w.writerow(["Балл", "Название", "Рубрика", "Город", "Адрес", "Телефон", "WhatsApp", "Instagram",
+        w.writerow(["Услуга", "Балл", "Название", "Рубрика", "Город", "Адрес", "Телефон", "WhatsApp", "Instagram",
                     "Что вместо сайта", "Причина", "Боль из отзывов", "Цитата из отзыва", "Рейтинг", "Отзывы",
                     "Ссылка 2ГИС", "Ниша", "Статус", "Заметка", "Найдено"])
-        for r in _leads(c, agency["id"], status, q, pain):
+        for r in _leads(c, agency["id"], status, q, pain, service):
             quotes = _lead(r)["pain_quotes"]
             w.writerow([_csv_cell(v) for v in (
+                SERVICES[r["service"]].short if r["service"] in SERVICES else r["service"],
                 r["score"], r["name"], r["category"], r["city"], r["address"], r["phone"], r["whatsapp"],
                 r["instagram"], r["site"], r["reason"], r["pain"], quotes[0]["quote"] if quotes else "",
                 r["rating"], r["reviews"], r["twogis_url"], r["niche"], STATUS_LABELS.get(r["status"], r["status"]),
