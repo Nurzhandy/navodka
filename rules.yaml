@@ -55,3 +55,16 @@ audit:
   old_copyright_years: 3 # «© 2023» в 2026 — уже старый
   # баллы готовности за проблему сайта (берётся максимум)
   points: {dead: 20, no_mobile: 20, no_https: 10, old_copyright: 5}
+
+# Отзывы 2ГИС (актор dami_studio/2gis-reviews-scraper, ~$0.5 за 1000 отзывов).
+# Ищем боль клиентов: «не дозвониться», «не отвечают в WhatsApp», «не смог записаться», долгое ожидание,
+# неактуальные цены/график. Отзывы читаем у лучших max_places лидов поиска, по per_place свежих отзывов с текстом.
+reviews:
+  enabled: true
+  per_place: 25
+  max_places: 100
+  # балл = балл без отзывов × base_weight + боль (не больше max_points)
+  base_weight: 0.75
+  pain_points: [[2, 25], [1, 15]]   # [сколько отзывов с болью, баллы]
+  unanswered_negative_points: 5     # есть негативный отзыв (1–3★) без ответа владельца
+  max_points: 25

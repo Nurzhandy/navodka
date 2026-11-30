@@ -1,0 +1,378 @@
+"""HTTP: вход агентств, запуск поиска, CRM лидов. Запуск: .venv/bin/python -m web"""
+
+# без `from __future__ import annotations`: FastAPI должен видеть типы зависимостей, объявленных внутри create_app
+import csv
+import io
+import json
+import os
+import re
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from functools import partial
+from pathlib import Path
+from typing import Annotated, Any
+from urllib.parse import urlparse
+
+from dotenv import load_dotenv
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+
+from leadgen.config import Settings, load_rules, load_settings
+from leadgen.site_audit import Fetch, http_fetch
+from web import auth
+from web.db import STATUSES, Conn, Database, now
+from web.pipeline import ACTIVE, ROOT, Context, DemoPlaces, PlacesSource, ReviewsSource, advance, apify_sources
+
+STATIC = Path(__file__).resolve().parent / "static"
+COOKIE = "navodka_sid"
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+LEAD_FIELDS = (
+    "id", "score", "base_score", "name", "category", "city", "address", "phone", "whatsapp", "instagram", "site",
+    "reason", "rating", "reviews", "twogis_url", "niche", "status", "note", "found_at", "search_id", "pain",
+    "reviews_checked", "unanswered_negative",
+)
+SEARCH_FIELDS = (
+    "id", "city", "niche", "place_limit", "status", "demo", "found", "leads", "added", "duplicates", "error",
+    "created_at", "finished_at", "reviews_checked", "reviews_failed",
+)
+STATUS_LABELS = {
+    "new": "Новый", "contacted": "Написали", "replied": "Ответил", "call": "Созвон", "won": "Сделка", "lost": "Отказ",
+}
+
+
+class Register(BaseModel):
+    agency: str = Field(min_length=2, max_length=80)
+    email: str = Field(max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not _EMAIL.match(v):
+            raise ValueError("Проверьте e-mail")
+        return v
+
+    @field_validator("agency")
+    @classmethod
+    def _agency(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Слишком коротко")
+        return v
+
+
+class Login(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=128)
+
+
+class NewSearch(BaseModel):
+    city: str = Field(min_length=2, max_length=60)
+    niche: str = Field(min_length=2, max_length=80)
+    limit: int = Field(ge=10, le=500)
+
+    @field_validator("city", "niche")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Слишком коротко")
+        return v
+
+
+class LeadPatch(BaseModel):
+    status: str | None = None
+    note: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, v: str | None) -> str | None:
+        if v is not None and v not in STATUSES:
+            raise ValueError("Неизвестный статус")
+        return v
+
+
+def _row(r: Any, keys: tuple[str, ...]) -> dict[str, Any]:
+    return {k: r[k] for k in keys}
+
+
+def _lead(r: Any) -> dict[str, Any]:
+    d = _row(r, LEAD_FIELDS)
+    try:
+        d["pain_quotes"] = json.loads(r["pain_quotes"] or "[]")
+    except (TypeError, ValueError):
+        d["pain_quotes"] = []
+    return d
+
+
+def _csv_cell(value: Any) -> Any:
+    """Ячейка, начинающаяся с = + - @, в Excel станет формулой — экранируем."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+def create_app(
+    database: Database | str | Path | None = None,
+    *,
+    settings: Settings | None = None,
+    places: PlacesSource | None = None,
+    reviews: ReviewsSource | None | bool = True,
+    audit: Fetch | None | bool = True,
+    monthly_places: int | None = None,
+    cookie_secure: bool | None = None,
+) -> FastAPI:
+    """places/reviews=None|True → из настроек (Apify или демо). reviews=False — без отзывов."""
+    if settings is None:
+        load_dotenv(ROOT / ".env")
+        settings = load_settings(os.environ)
+    if database is None:
+        database = os.getenv("DATABASE_URL") or os.getenv("NAVODKA_DB") or str(ROOT / "web" / "data" / "navodka.db")
+    db = database if isinstance(database, Database) else Database(database)
+    db.init()
+    rules = load_rules(ROOT / "rules.yaml")
+
+    demo = places is None and (os.getenv("NAVODKA_DEMO") == "1" or not settings.apify_token)
+    if places is None:
+        if demo:
+            places, reviews = DemoPlaces(), (reviews if reviews not in (True, None) else None)
+        else:
+            apify_places, apify_reviews = apify_sources(settings, rules)
+            places, reviews = apify_places, (apify_reviews if reviews is True else reviews or None)
+    elif reviews is True:
+        reviews = None
+    audit_fetch: Fetch | None = partial(http_fetch, timeout=rules.audit.timeout) if audit is True else (audit or None)
+    ctx = Context(places=places, reviews=reviews or None, rules=rules, audit=audit_fetch)
+
+    monthly = monthly_places if monthly_places is not None else int(os.getenv("NAVODKA_MONTHLY_PLACES", "5000"))
+    site_monthly = int(os.getenv("NAVODKA_SITE_MONTHLY_PLACES", "20000"))
+    secure = cookie_secure if cookie_secure is not None else os.getenv("NAVODKA_SECURE_COOKIE") == "1"
+    throttle = auth.LoginThrottle()
+    max_limit = min(500, settings.max_places_per_run)
+
+    app = FastAPI(title="Наводка", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: Callable) -> Response:
+        # запросы, меняющие данные, — только со своей страницы
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+            if origin and urlparse(origin).netloc != host:
+                return JSONResponse({"detail": "Запрос с чужого сайта отклонён"}, status_code=403)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self' https://fonts.googleapis.com; "
+            "font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'"
+        )
+        return response
+
+    def conn() -> Iterator[Conn]:
+        with db.session() as c:
+            yield c
+
+    DB = Annotated[Conn, Depends(conn)]
+
+    def current(c: DB, navodka_sid: Annotated[str | None, Cookie()] = None) -> Any:
+        agency = auth.agency_for_token(c, navodka_sid)
+        if agency is None:
+            raise HTTPException(401, "Войдите в кабинет")
+        return agency
+
+    Agency = Annotated[Any, Depends(current)]
+
+    def set_cookie(response: Response, token: str) -> None:
+        response.set_cookie(
+            COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure, path="/"
+        )
+
+    def me(agency: Any) -> dict[str, Any]:
+        return {
+            "agency": agency["name"], "email": agency["email"], "demo": demo, "reviews": ctx.reviews is not None,
+            "max_limit": max_limit, "statuses": STATUS_LABELS,
+        }
+
+    # --- вход ---
+
+    @app.post("/api/auth/register", status_code=201)
+    def register(body: Register, response: Response, c: DB) -> dict[str, Any]:
+        try:
+            with c.tx():
+                row = c.execute(
+                    "INSERT INTO agencies (name, email, pw_hash, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+                    (body.agency, body.email, auth.hash_password(body.password), now()),
+                ).fetchone()
+                token = auth.create_session(c, row["id"])
+        except db.integrity_errors:
+            raise HTTPException(409, "Этот e-mail уже зарегистрирован. Войдите в кабинет.") from None
+        set_cookie(response, token)
+        return me(c.execute("SELECT id, name, email FROM agencies WHERE id = ?", (row["id"],)).fetchone())
+
+    @app.post("/api/auth/login")
+    def login(body: Login, response: Response, c: DB) -> dict[str, Any]:
+        email = body.email.strip().lower()
+        if throttle.blocked(email):
+            raise HTTPException(429, "Слишком много попыток. Подождите 15 минут.")
+        row = c.execute("SELECT id, name, email, pw_hash FROM agencies WHERE email = ?", (email,)).fetchone()
+        if not auth.verify_password(body.password, row["pw_hash"] if row else auth.DUMMY_HASH) or row is None:
+            throttle.fail(email)
+            raise HTTPException(401, "Неверный e-mail или пароль")
+        throttle.reset(email)
+        with c.tx():
+            token = auth.create_session(c, row["id"])
+        set_cookie(response, token)
+        return me(row)
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout(response: Response, c: DB, navodka_sid: Annotated[str | None, Cookie()] = None) -> None:
+        with c.tx():
+            auth.delete_session(c, navodka_sid)
+        response.delete_cookie(COOKIE, path="/")
+
+    @app.get("/api/me")
+    def get_me(agency: Agency) -> dict[str, Any]:
+        return me(agency)
+
+    # --- поиски ---
+
+    def _active_ids(c: Conn, agency_id: int) -> list[int]:
+        marks = ", ".join("?" for _ in ACTIVE)
+        rows = c.execute(f"SELECT id FROM searches WHERE agency_id = ? AND status IN ({marks})", (agency_id, *ACTIVE))
+        return [r["id"] for r in rows.fetchall()]
+
+    @app.get("/api/searches")
+    def list_searches(agency: Agency, c: DB) -> list[dict[str, Any]]:
+        for search_id in _active_ids(c, agency["id"]):  # опрос статуса двигает поиск дальше
+            advance(db, search_id, ctx)
+        rows = c.execute(
+            "SELECT * FROM searches WHERE agency_id = ? ORDER BY id DESC LIMIT 12", (agency["id"],)
+        ).fetchall()
+        return [_row(r, SEARCH_FIELDS) for r in rows]
+
+    @app.post("/api/searches", status_code=202)
+    def start_search(body: NewSearch, agency: Agency, c: DB) -> dict[str, Any]:
+        if body.limit > max_limit:
+            raise HTTPException(400, f"За один поиск можно проверить до {max_limit} мест")
+        if _active_ids(c, agency["id"]):
+            raise HTTPException(409, "Предыдущий поиск ещё идёт. Дождитесь его результатов.")
+        month = datetime.now(UTC).strftime("%Y-%m")
+        used = c.execute(
+            "SELECT COALESCE(SUM(place_limit), 0) AS used FROM searches WHERE agency_id = ? AND status != 'error' "
+            "AND substr(created_at, 1, 7) = ?",
+            (agency["id"], month),
+        ).fetchone()["used"]
+        if not demo and used + body.limit > monthly:
+            left = max(0, monthly - used)
+            raise HTTPException(400, f"Лимит месяца — {monthly} мест, осталось {left}. Уменьшите число мест.")
+        # общий потолок на весь сайт: регистрация открыта, а платит за Apify владелец сайта
+        everyone = c.execute(
+            "SELECT COALESCE(SUM(place_limit), 0) AS used FROM searches WHERE status != 'error' AND demo = 0 "
+            "AND substr(created_at, 1, 7) = ?",
+            (month,),
+        ).fetchone()["used"]
+        if not demo and everyone + body.limit > site_monthly:
+            raise HTTPException(429, "Поиск временно недоступен: исчерпан месячный лимит сервиса. Напишите нам.")
+        with c.tx():
+            search_id = c.execute(
+                """INSERT INTO searches (agency_id, city, niche, place_limit, status, demo, created_at)
+                   VALUES (?, ?, ?, ?, 'queued', ?, ?) RETURNING id""",
+                (agency["id"], body.city, body.niche, body.limit, int(demo), now()),
+            ).fetchone()["id"]
+        advance(db, search_id, ctx)  # запускаем Apify сразу; демо успевает целиком
+        return _row(c.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone(), SEARCH_FIELDS)
+
+    # --- CRM ---
+
+    def _leads(c: Conn, agency_id: int, status: str | None, q: str | None, pain: bool) -> list[Any]:
+        sql, args = "SELECT * FROM leads WHERE agency_id = ?", [agency_id]
+        if status:
+            sql += " AND status = ?"
+            args.append(status)
+        if pain:
+            sql += " AND pain != ''"
+        if q and q.strip():
+            like = "%" + q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            sql += (" AND (lower(name) LIKE ? ESCAPE '\\' OR lower(address) LIKE ? ESCAPE '\\'"
+                    " OR lower(reason) LIKE ? ESCAPE '\\' OR lower(note) LIKE ? ESCAPE '\\'"
+                    " OR lower(pain) LIKE ? ESCAPE '\\')")
+            args += [like] * 5
+        return c.execute(sql + " ORDER BY score DESC, id DESC LIMIT 5000", args).fetchall()
+
+    def _check_status(status: str | None) -> None:
+        if status and status not in STATUSES:
+            raise HTTPException(400, "Неизвестный статус")
+
+    @app.get("/api/leads")
+    def list_leads(
+        agency: Agency, c: DB, status: str | None = None, q: str | None = None, pain: bool = False,
+    ) -> dict[str, Any]:
+        _check_status(status)
+        counts = dict.fromkeys(STATUSES, 0)
+        rows = c.execute("SELECT status, COUNT(*) AS n FROM leads WHERE agency_id = ? GROUP BY status", (agency["id"],))
+        for r in rows.fetchall():
+            counts[r["status"]] = r["n"]
+        with_pain = c.execute(
+            "SELECT COUNT(*) AS n FROM leads WHERE agency_id = ? AND pain != ''", (agency["id"],)
+        ).fetchone()["n"]
+        return {
+            "leads": [_lead(r) for r in _leads(c, agency["id"], status, q, pain)],
+            "counts": counts,
+            "total": sum(counts.values()),
+            "with_pain": with_pain,
+        }
+
+    @app.patch("/api/leads/{lead_id}")
+    def update_lead(lead_id: int, body: LeadPatch, agency: Agency, c: DB) -> dict[str, Any]:
+        changes = body.model_dump(exclude_none=True)
+        if not changes:
+            raise HTTPException(400, "Нечего сохранять")
+        sets = ", ".join(f"{k} = ?" for k in changes)  # ключи — только поля модели
+        with c.tx():
+            cur = c.execute(
+                f"UPDATE leads SET {sets}, updated_at = ? WHERE id = ? AND agency_id = ?",
+                (*changes.values(), now(), lead_id, agency["id"]),
+            )
+        if cur.rowcount == 0:
+            raise HTTPException(404, "Лид не найден")
+        return _lead(c.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone())
+
+    @app.get("/api/leads.csv")
+    def export_leads(
+        agency: Agency, c: DB, status: str | None = None, q: str | None = None, pain: bool = False,
+    ) -> StreamingResponse:
+        _check_status(status)
+        buf = io.StringIO()
+        buf.write("﻿")  # Excel узнаёт UTF-8
+        w = csv.writer(buf)
+        w.writerow(["Балл", "Название", "Рубрика", "Город", "Адрес", "Телефон", "WhatsApp", "Instagram",
+                    "Что вместо сайта", "Причина", "Боль из отзывов", "Цитата из отзыва", "Рейтинг", "Отзывы",
+                    "Ссылка 2ГИС", "Ниша", "Статус", "Заметка", "Найдено"])
+        for r in _leads(c, agency["id"], status, q, pain):
+            quotes = _lead(r)["pain_quotes"]
+            w.writerow([_csv_cell(v) for v in (
+                r["score"], r["name"], r["category"], r["city"], r["address"], r["phone"], r["whatsapp"],
+                r["instagram"], r["site"], r["reason"], r["pain"], quotes[0]["quote"] if quotes else "",
+                r["rating"], r["reviews"], r["twogis_url"], r["niche"], STATUS_LABELS.get(r["status"], r["status"]),
+                r["note"], r["found_at"][:10],
+            )])
+        name = f"navodka-leads-{datetime.now(UTC):%Y-%m-%d}.csv"
+        return StreamingResponse(
+            iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+    # --- страница ---
+
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    return app

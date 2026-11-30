@@ -29,6 +29,11 @@ def fetch_places(client: Any, actor_id: str, city: str, niche: str, limit: int) 
         raise
     except Exception as e:  # неверный токен, нет кредита, сеть — всё это ошибка источника
         raise SourceError(f"Apify: {e}") from e
+    return places_from_items(items, city, limit)
+
+
+def places_from_items(items: list[dict[str, Any]], city: str, limit: int) -> list[dict[str, Any]]:
+    """Датасет актора → карточки мест: служебные строки убираем, «город не найден» — понятная ошибка."""
     codes = [_diagnostic_code(i) for i in items]
     if "CITY_NOT_FOUND" in codes:
         raise SourceError(f"2ГИС: город «{city}» не найден (попробуй написание вроде «Алматы» или «Almaty»)")

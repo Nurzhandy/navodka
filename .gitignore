@@ -10,3 +10,6 @@ venv/
 .mypy_cache/
 credentials.json
 out/
+.vercel
+.env*
+!.env.example

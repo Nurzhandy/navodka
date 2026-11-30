@@ -1,0 +1,580 @@
+// Наводка — кабинет агентства. Данные из API выводятся только через textContent и проверенные ссылки.
+
+const $ = (sel) => document.querySelector(sel);
+
+const state = {
+  me: null,
+  leads: [],
+  counts: {},
+  total: 0,
+  stage: "",
+  q: "",
+  painOnly: false,
+  withPain: 0,
+  runs: [],
+  pollTimer: null,
+  open: null,          // лид в карточке
+  lastFocus: null,
+  authMode: "login",
+};
+
+const LIMITS = [50, 100, 200, 300, 500];
+
+// ---------- API ----------
+
+class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+const FIELD_HINTS = {
+  agency: "Название агентства — от 2 символов",
+  email: "Проверьте e-mail",
+  password: "Пароль — не короче 8 символов",
+  city: "Укажите город",
+  niche: "Укажите нишу, например «стоматология»",
+  limit: "Выберите, сколько мест проверить",
+  note: "Заметка слишком длинная",
+};
+
+function messageFrom(status, body) {
+  const detail = body && body.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const fields = [...new Set(detail.map((d) => (d.loc || []).at(-1)))];
+    const hints = fields.map((f) => FIELD_HINTS[f]).filter(Boolean);
+    if (hints.length) return hints.join(". ");
+  }
+  if (status >= 500) return "Сервер не ответил. Попробуйте ещё раз через минуту.";
+  return "Не получилось. Проверьте данные и попробуйте ещё раз.";
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Нет связи с сервером. Проверьте интернет.");
+  }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && state.me && !path.startsWith("/api/auth/")) showAuth();
+    throw new ApiError(res.status, messageFrom(res.status, data));
+  }
+  return data;
+}
+
+// ---------- утилиты ----------
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) node.append(c);
+  return node;
+}
+
+function safeUrl(raw) {
+  if (!raw) return null;
+  let s = String(raw).trim();
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = "https://" + s;
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+  } catch { return null; }
+}
+
+function hostOf(raw) {
+  const u = safeUrl(raw);
+  if (!u) return "";
+  const h = new URL(u).hostname.replace(/^www\./, "");
+  return h;
+}
+
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
+const fmtRating = (r) => (r == null ? "—" : Number(r).toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+
+function fmtWhen(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const today = new Date();
+  const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === today.toDateString()) return `сегодня в ${time}`;
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + ` в ${time}`;
+}
+
+function setHeat(node, score) {
+  const s = Math.max(0, Math.min(100, Number(score) || 0));
+  node.style.setProperty("--s", s);
+  node.classList.toggle("is-hot", s >= 85);
+  node.classList.toggle("is-warm", s >= 60 && s < 85);
+}
+
+let toastTimer;
+function toast(text) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3800);
+}
+
+const statusLabel = (key) => (state.me?.statuses || {})[key] || key;
+
+// ---------- вход ----------
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  const reg = mode === "register";
+  $("#tab-login").setAttribute("aria-selected", String(!reg));
+  $("#tab-register").setAttribute("aria-selected", String(reg));
+  document.querySelectorAll("[data-only='register']").forEach((n) => { n.hidden = !reg; });
+  $("#auth-submit").textContent = reg ? "Создать кабинет" : "Войти";
+  const pw = $("#auth-form").elements.password;
+  pw.autocomplete = reg ? "new-password" : "current-password";
+  $("#auth-error").textContent = "";
+}
+
+function showAuth() {
+  stopPolling();
+  closeDrawer();
+  state.me = null;
+  $("#app").hidden = true;
+  $("#auth").hidden = false;
+  $("#boot").hidden = true;
+}
+
+async function submitAuth(e) {
+  e.preventDefault();
+  const f = e.currentTarget.elements;
+  const reg = state.authMode === "register";
+  const body = { email: f.email.value.trim(), password: f.password.value };
+  if (reg) body.agency = f.agency.value.trim();
+
+  const err = $("#auth-error");
+  if (!body.email || !body.password || (reg && !body.agency)) {
+    err.textContent = reg ? "Заполните название агентства, e-mail и пароль" : "Введите e-mail и пароль";
+    return;
+  }
+  const btn = $("#auth-submit");
+  btn.disabled = true;
+  err.textContent = "";
+  try {
+    const me = await api(reg ? "/api/auth/register" : "/api/auth/login", { method: "POST", body });
+    f.password.value = "";
+    await enterApp(me).catch((ex) => toast(ex.message));
+  } catch (ex) {
+    err.textContent = ex.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function logout() {
+  try { await api("/api/auth/logout", { method: "POST" }); } catch { /* всё равно выходим */ }
+  state.leads = []; state.runs = [];
+  showAuth();
+  setAuthMode("login");
+}
+
+// ---------- кабинет ----------
+
+async function enterApp(me) {
+  state.me = me;
+  $("#agency-name").textContent = me.agency;
+  $("#demo-note").hidden = !me.demo;
+
+  const sel = $("#limit");
+  sel.replaceChildren(...LIMITS.filter((n) => n <= me.max_limit).map((n) => el("option", { value: n, text: String(n) })));
+  sel.value = String(Math.min(200, me.max_limit));
+
+  $("#auth").hidden = true;
+  $("#app").hidden = false;
+  $("#boot").hidden = true;
+  await Promise.all([loadLeads(), loadRuns()]);
+}
+
+// ---------- поиски ----------
+
+async function startSearch(e) {
+  e.preventDefault();
+  const f = e.currentTarget.elements;
+  const body = { niche: f.niche.value.trim(), city: f.city.value.trim(), limit: Number(f.limit.value) };
+  const err = $("#finder-error");
+  if (body.niche.length < 2) { err.textContent = FIELD_HINTS.niche; f.niche.focus(); return; }
+  if (body.city.length < 2) { err.textContent = FIELD_HINTS.city; f.city.focus(); return; }
+
+  const btn = $("#finder-go");
+  btn.disabled = true;
+  err.textContent = "";
+  try {
+    const run = await api("/api/searches", { method: "POST", body });
+    state.runs = [run, ...state.runs.filter((r) => r.id !== run.id)];
+    renderRuns();
+    pollSoon();
+  } catch (ex) {
+    err.textContent = ex.message;
+  } finally {
+    btn.disabled = isBusy();
+  }
+}
+
+const ACTIVE = ["queued", "places", "reviews"];
+const isBusy = () => state.runs.some((r) => ACTIVE.includes(r.status));
+
+async function loadRuns() {
+  const before = new Map(state.runs.map((r) => [r.id, r.status]));
+  state.runs = await api("/api/searches");
+  renderRuns();
+
+  const finished = state.runs.filter((r) => {
+    const was = before.get(r.id);
+    return ACTIVE.includes(was) && (r.status === "done" || r.status === "error");
+  });
+  for (const r of finished) {
+    if (r.status === "done") {
+      await loadLeads(r.id);
+      toast(r.added ? `Добавлено ${r.added} ${plural(r.added, "новый лид", "новых лида", "новых лидов")}` : "Новых лидов нет: все найденные уже в CRM");
+    } else {
+      toast("Поиск остановился с ошибкой");
+    }
+  }
+  $("#finder-go").disabled = isBusy();
+  if (isBusy()) pollSoon(); else stopPolling();
+}
+
+function pollSoon() {
+  stopPolling();
+  state.pollTimer = setTimeout(() => loadRuns().catch(() => pollSoon()), 2500);
+}
+function stopPolling() { clearTimeout(state.pollTimer); state.pollTimer = null; }
+
+function runResult(r) {
+  if (ACTIVE.includes(r.status)) {
+    const text = r.status === "reviews"
+      ? `Нашёл ${r.leads} ${plural(r.leads, "подходящее место", "подходящих места", "подходящих мест")}, читаю их отзывы в 2ГИС`
+      : "Ищу в 2ГИС и проверяю сайты. Обычно 1–3 минуты.";
+    return [el("span", { text }), el("span", { class: "run-progress", "aria-hidden": "true" })];
+  }
+  if (r.status === "error") return r.error || "Поиск остановился с ошибкой";
+  const found = `Проверено ${r.found} ${plural(r.found, "место", "места", "мест")}`;
+  const leads = `${r.leads} ${plural(r.leads, "подходит", "подходят", "подходят")}`;
+  const added = r.added ? `новых в CRM ${r.added}` : "новых нет";
+  const reviews = r.reviews_failed ? ", отзывы получить не удалось"
+    : r.reviews_checked ? `, отзывы прочитаны у ${r.reviews_checked}` : "";
+  return `${found}, ${leads}, ${added}${reviews}`;
+}
+
+function renderRuns() {
+  const list = $("#runs");
+  list.replaceChildren(...state.runs.slice(0, 5).map((r) => {
+    const cls = r.status === "done" ? "is-done" : r.status === "error" ? "is-error" : "is-running";
+    return el("li", { class: `run ${cls}` },
+      el("span", { class: "run-mark", "aria-hidden": "true" }),
+      el("span", { class: "run-what", text: `${r.niche}, ${r.city}`, title: `${r.niche}, ${r.city}` }),
+      el("span", { class: "run-result" }, runResult(r)),
+      el("span", { class: "run-when", text: fmtWhen(r.created_at) }),
+    );
+  }));
+}
+
+// ---------- лиды ----------
+
+async function loadLeads(freshSearchId) {
+  const params = new URLSearchParams();
+  if (state.stage) params.set("status", state.stage);
+  if (state.q) params.set("q", state.q);
+  if (state.painOnly) params.set("pain", "true");
+  const data = await api("/api/leads" + (params.size ? "?" + params : ""));
+  state.leads = data.leads;
+  state.counts = data.counts;
+  state.total = data.total;
+  state.withPain = data.with_pain;
+  $("#pain-toggle").hidden = !(state.me.reviews || state.withPain);
+  $("#pain-count").textContent = String(state.withPain);
+  $("#export").href = "/api/leads.csv" + (params.size ? "?" + params : "");
+  renderStages();
+  renderLeads(freshSearchId);
+}
+
+function renderStages() {
+  const keys = ["", ...Object.keys(state.me.statuses)];
+  $("#stages").replaceChildren(...keys.map((key) => {
+    const count = key ? state.counts[key] || 0 : state.total;
+    return el("button", {
+      class: "stage", type: "button", "aria-current": String(state.stage === key),
+      onclick: () => { state.stage = key; loadLeads().catch((ex) => toast(ex.message)); },
+    }, key ? statusLabel(key) : "Все", el("span", { class: "stage-count", text: String(count) }));
+  }));
+}
+
+function contactChips(lead, big = false) {
+  const chips = [];
+  const wa = safeUrl(lead.whatsapp);
+  if (wa) chips.push(el("a", { class: "chip chip-wa", href: wa, target: "_blank", rel: "noopener noreferrer", text: "WhatsApp" }));
+  const ig = safeUrl(lead.instagram);
+  if (ig) chips.push(el("a", { class: "chip", href: ig, target: "_blank", rel: "noopener noreferrer", text: "Instagram" }));
+  const gis = safeUrl(lead.twogis_url);
+  if (gis) chips.push(el("a", { class: "chip", href: gis, target: "_blank", rel: "noopener noreferrer", text: "2ГИС" }));
+  if (big && lead.phone) chips.push(el("a", { class: "chip", href: "tel:" + lead.phone.replace(/[^\d+]/g, ""), text: lead.phone }));
+  return chips;
+}
+
+function statusSelect(lead) {
+  const sel = el("select", { class: `status-select st-${lead.status}`, "aria-label": `Этап: ${lead.name}` },
+    Object.keys(state.me.statuses).map((k) => el("option", { value: k, text: statusLabel(k) })));
+  sel.value = lead.status;
+  sel.addEventListener("click", (e) => e.stopPropagation());
+  sel.addEventListener("change", () => setStatus(lead, sel.value));
+  return sel;
+}
+
+function renderLeads(freshSearchId) {
+  const body = $("#leads-body");
+  const empty = $("#empty");
+  const table = $("#leads");
+
+  if (!state.leads.length) {
+    table.hidden = true;
+    empty.hidden = false;
+    if (state.total === 0) {
+      empty.replaceChildren(
+        el("p", { class: "empty-title", text: "Здесь появятся ваши лиды" }),
+        el("p", { text: "Впишите нишу и город в строку поиска выше и нажмите «Найти клиентов». Наводка проверит места в 2ГИС и добавит сюда тех, кому нужен сайт." }),
+      );
+    } else {
+      empty.replaceChildren(
+        el("p", { class: "empty-title", text: "Ничего не нашлось" }),
+        el("p", { text: state.painOnly ? "Жалоб в отзывах у лидов этого этапа не нашли. Снимите галочку, чтобы увидеть всех."
+          : state.q ? "Попробуйте другой запрос или сбросьте фильтр этапа." : "На этом этапе пока нет лидов." }),
+      );
+    }
+    return;
+  }
+  table.hidden = false;
+  empty.hidden = true;
+
+  body.replaceChildren(...state.leads.map((lead) => {
+    const heat = el("span", { class: "heat" }, el("b", { text: String(lead.score) }));
+    setHeat(heat, lead.score);
+    const siteHost = hostOf(lead.site);
+    const tr = el("tr", {
+      class: freshSearchId && lead.search_id === freshSearchId ? "is-fresh" : null,
+      tabindex: "0",
+      "aria-label": `${lead.name}, балл ${lead.score}`,
+      onclick: (e) => { if (!e.target.closest("a, select")) openDrawer(lead); },
+      onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) openDrawer(lead); },
+    },
+      el("td", { class: "c-score" }, heat),
+      el("td", { class: "c-biz" },
+        el("div", { class: "lead-name", text: lead.name }),
+        el("div", { class: "lead-addr", text: [lead.address, lead.city].filter(Boolean).join(", ") }),
+        lead.note ? el("div", { class: "lead-note", text: lead.note }) : null,
+      ),
+      el("td", { class: "c-reason" },
+        el("span", { class: "lead-reason", text: lead.reason }),
+        siteHost ? el("span", { class: "lead-site", text: siteHost }) : null,
+        lead.pain ? el("span", { class: "pain lead-pain", text: `В отзывах: ${lead.pain}` }) : null,
+      ),
+      el("td", { class: "c-rating" },
+        el("div", { class: "lead-rating", text: fmtRating(lead.rating) }),
+        el("div", { class: "lead-reviews", text: `${lead.reviews} ${plural(lead.reviews, "отзыв", "отзыва", "отзывов")}` }),
+      ),
+      el("td", { class: "c-contact" }, el("div", { class: "contact" }, contactChips(lead))),
+      el("td", { class: "c-status" }, statusSelect(lead)),
+    );
+    return tr;
+  }));
+}
+
+async function patchLead(lead, changes) {
+  const updated = await api(`/api/leads/${lead.id}`, { method: "PATCH", body: changes });
+  Object.assign(lead, updated);
+  return updated;
+}
+
+async function setStatus(lead, status) {
+  const prev = lead.status;
+  if (prev === status) return;
+  try {
+    await patchLead(lead, { status });
+    state.counts[prev] = Math.max(0, (state.counts[prev] || 0) - 1);
+    state.counts[status] = (state.counts[status] || 0) + 1;
+    toast(`${lead.name}: ${statusLabel(status)}`);
+    if (state.stage && state.stage !== status) state.leads = state.leads.filter((l) => l.id !== lead.id);
+    renderStages();
+    renderLeads();
+    if (state.open && state.open.id === lead.id) renderDrawer();
+  } catch (ex) {
+    toast(ex.message);
+    renderLeads();
+  }
+}
+
+// ---------- карточка ----------
+
+function openDrawer(lead) {
+  state.lastFocus = document.activeElement;
+  state.open = lead;
+  renderDrawer();
+  $("#scrim").hidden = false;
+  $("#drawer").hidden = false;
+  $("#d-close").focus();
+}
+
+function closeDrawer() {
+  if (!state.open) return;
+  flushNote();
+  state.open = null;
+  $("#scrim").hidden = true;
+  $("#drawer").hidden = true;
+  if (state.lastFocus && document.contains(state.lastFocus)) state.lastFocus.focus();
+}
+
+function renderDrawer() {
+  const lead = state.open;
+  setHeat($("#d-heat"), lead.score);
+  $("#d-score").textContent = String(lead.score);
+  $("#d-name").textContent = lead.name;
+  $("#d-meta").textContent = [lead.category, lead.city].filter(Boolean).join(", ");
+  $("#d-reason").textContent = lead.reason;
+  $("#d-actions").replaceChildren(...contactChips(lead, true));
+  renderVoices(lead);
+
+  $("#d-stages").replaceChildren(...Object.keys(state.me.statuses).map((k) =>
+    el("button", {
+      type: "button", class: `stage-option st-${k}`, "aria-pressed": String(lead.status === k),
+      text: statusLabel(k), onclick: () => setStatus(lead, k),
+    })));
+
+  const note = $("#d-note");
+  if (document.activeElement !== note) note.value = lead.note || "";
+  $("#d-saved").textContent = "";
+
+  const site = safeUrl(lead.site);
+  const facts = [
+    ["Адрес", lead.address || "—"],
+    ["Телефон", lead.phone || "—"],
+    ["Сайт или страница", site ? el("a", { href: site, target: "_blank", rel: "noopener noreferrer", text: hostOf(lead.site) }) : "нет"],
+    ["Рейтинг", `${fmtRating(lead.rating)}, ${lead.reviews} ${plural(lead.reviews, "отзыв", "отзыва", "отзывов")}`],
+    lead.base_score != null && lead.base_score !== lead.score ? ["Балл без отзывов", String(lead.base_score)] : null,
+    ["Ниша поиска", lead.niche || "—"],
+    ["Найден", lead.found_at ? new Date(lead.found_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—"],
+  ];
+  $("#d-facts").replaceChildren(...facts.filter(Boolean).flatMap(([k, v]) => [el("dt", { text: k }), el("dd", {}, v)]));
+}
+
+function renderVoices(lead) {
+  const box = $("#d-voices");
+  if (lead.reviews_checked == null) { box.hidden = true; return; }
+  box.hidden = false;
+  const sum = $("#d-pain");
+  if (lead.pain) {
+    sum.textContent = lead.pain;
+    sum.classList.remove("is-calm");
+  } else {
+    sum.textContent = lead.reviews_checked
+      ? `Прочитали ${lead.reviews_checked} ${plural(lead.reviews_checked, "свежий отзыв", "свежих отзыва", "свежих отзывов")}: жалоб на связь и запись нет.`
+      : "Отзывов с текстом нет.";
+    sum.classList.add("is-calm");
+  }
+  $("#d-quotes").replaceChildren(...(lead.pain_quotes || []).map((q) => {
+    const when = q.date ? new Date(q.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "";
+    const link = safeUrl(q.url);
+    const meta = [q.rating ? `${q.rating} из 5` : null, when].filter(Boolean).join(", ");
+    return el("blockquote", { class: "quote" },
+      `«${q.quote}»`,
+      el("span", { class: "voice-meta" }, meta,
+        link ? [meta ? " — " : "", el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: "в 2ГИС" })] : null),
+    );
+  }));
+}
+
+let noteTimer = null;
+let notePending = null;
+
+function scheduleNote() {
+  const lead = state.open;
+  if (!lead) return;
+  notePending = { lead, value: $("#d-note").value };
+  $("#d-saved").textContent = "";
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(flushNote, 700);
+}
+
+async function flushNote() {
+  clearTimeout(noteTimer);
+  const pending = notePending;
+  notePending = null;
+  if (!pending || pending.value === (pending.lead.note || "")) return;
+  try {
+    await patchLead(pending.lead, { note: pending.value });
+    if (state.open === pending.lead) $("#d-saved").textContent = "Заметка сохранена";
+    renderLeads();
+  } catch (ex) {
+    if (state.open === pending.lead) $("#d-saved").textContent = ex.message;
+  }
+}
+
+function trapFocus(e) {
+  if (e.key !== "Tab" || $("#drawer").hidden) return;
+  const items = [...$("#drawer").querySelectorAll("a[href], button, textarea, select, input")].filter((n) => !n.disabled);
+  if (!items.length) return;
+  const first = items[0], last = items.at(-1);
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+
+// ---------- старт ----------
+
+function init() {
+  document.querySelectorAll(".auth-sample .heat").forEach((n) => setHeat(n, n.dataset.score));
+  document.querySelectorAll(".auth-switch button").forEach((b) => b.addEventListener("click", () => setAuthMode(b.dataset.mode)));
+  $("#auth-form").addEventListener("submit", submitAuth);
+  $("#logout").addEventListener("click", logout);
+  $("#finder").addEventListener("submit", startSearch);
+  $("#scrim").addEventListener("click", closeDrawer);
+  $("#d-close").addEventListener("click", closeDrawer);
+  $("#d-note").addEventListener("input", scheduleNote);
+  $("#d-note").addEventListener("blur", flushNote);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.open) closeDrawer();
+    trapFocus(e);
+  });
+
+  $("#pain-only").addEventListener("change", (e) => {
+    state.painOnly = e.target.checked;
+    loadLeads().catch((ex) => toast(ex.message));
+  });
+
+  let qTimer;
+  $("#q").addEventListener("input", (e) => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => { state.q = e.target.value.trim(); loadLeads().catch((ex) => toast(ex.message)); }, 250);
+  });
+
+  window.addEventListener("beforeunload", () => { if (notePending) flushNote(); });
+
+  api("/api/me").then(
+    (me) => enterApp(me).catch((ex) => toast(ex.message)),
+    () => { showAuth(); setAuthMode("login"); },
+  );
+}
+
+init();

@@ -1,0 +1,16 @@
+.venv
+venv
+.env
+.env.*
+credentials.json
+out
+web/data
+tests
+docs
+.superpowers
+.pytest_cache
+.ruff_cache
+.mypy_cache
+__pycache__
+*.db
+batch.yaml
