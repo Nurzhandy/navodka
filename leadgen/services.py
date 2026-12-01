@@ -1,7 +1,7 @@
 """Что продаёт агентство — и по каким признакам бизнесу это нужно.
 
 «Сайт» отбирается как раньше (qualify.py + site_audit.py + отзывы). Остальные услуги решаются здесь:
-по отзывам 2ГИС (чат-бот, онлайн-запись, работа с отзывами) или по карточке (Instagram).
+по отзывам 2ГИС (чат-бот, онлайн-запись, работа с отзывами) или по карточке (Instagram, AI-видео).
 """
 
 from __future__ import annotations
@@ -30,7 +30,9 @@ SERVICES: dict[str, Service] = {s.key: s for s in (
     Service("booking", "онлайн-запись", "Онлайн-запись", needs_reviews=True, pain_kinds=("booking", "waiting")),
     Service("reputation", "работу с отзывами", "Отзывы", needs_reviews=True),
     Service("smm", "ведение Instagram", "Instagram", needs_reviews=False),
+    Service("aivideo", "AI-видео для рекламы", "AI-видео", needs_reviews=False),
 )}
+VIDEO_CHANNELS = ("tiktok", "youtube")
 DEFAULT = "site"
 
 
@@ -85,6 +87,16 @@ def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rul
         reason = "Нет Instagram в карточке 2ГИС" + (f", есть только {', '.join(others)}" if others else "")
         evidence = 15 if others else 20
         return Verdict(reason, min(100, _audience(lead, rules) + evidence), [])
+
+    if service == "aivideo":
+        # Видео уже снимают — есть TikTok или YouTube. Иначе видео-канала нет: с Instagram — готовы к Reels.
+        video_links = any(h in u for u in lead.urls for h in ("tiktok.com", "youtube.com", "youtu.be"))
+        if video_links or any(k in lead.socials for k in VIDEO_CHANNELS):
+            return None
+        has_instagram = bool(lead.instagram or "instagram" in lead.socials)
+        reason = ("Ведут Instagram, но нет TikTok и YouTube — нет видео для Reels и рекламы" if has_instagram
+                  else "Нет видео-каналов: ни TikTok, ни YouTube, ни Instagram")
+        return Verdict(reason, min(100, _audience(lead, rules) + (20 if has_instagram else 10)), [])
 
     if insight is None:  # остальным услугам нужны отзывы
         return None

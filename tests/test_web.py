@@ -469,6 +469,16 @@ def test_smm_needs_no_reviews(tmp_path):
     assert names(c)["Дантист без сайта"]["reason"] == "Нет Instagram в карточке 2ГИС"
 
 
+def test_aivideo_needs_no_reviews(tmp_path):
+    reviews = FakeReviews()
+    c = make_client(tmp_path, reviews=reviews)
+    register(c)
+    run = search(c, service="aivideo").json()
+    assert run["status"] == "done" and reviews.started == []
+    leads = names(c)
+    assert leads and all(x["service"] == "aivideo" for x in leads.values())
+
+
 def test_same_place_is_a_lead_for_each_service(client):
     search(client)
     search(client, service="smm")
@@ -488,7 +498,8 @@ def test_unknown_service_rejected(client):
 def test_review_services_unavailable_without_reviews(client):
     me = client.get("/api/me").json()
     available = {s["key"]: s["available"] for s in me["services"]}
-    assert available == {"site": True, "chatbot": False, "booking": False, "reputation": False, "smm": True}
+    assert available == {"site": True, "chatbot": False, "booking": False, "reputation": False,
+                         "smm": True, "aivideo": True}
     r = search(client, service="booking")
     assert r.status_code == 400 and "отзывам" in r.json()["detail"]
 

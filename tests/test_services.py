@@ -19,7 +19,7 @@ BUSY = dict(reviews=250, rating=4.8, whatsapp="https://wa.me/77010000000", urls=
 
 
 def test_five_services():
-    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm"]
+    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm", "aivideo"]
     assert SERVICES["chatbot"].sell == "чат-бота для WhatsApp"
 
 
@@ -63,6 +63,16 @@ def test_smm_when_no_instagram():
     other = evaluate("smm", lead(socials={"vkontakte": "https://vk.com/x"}), None, RULES)
     assert other.reason == "Нет Instagram в карточке 2ГИС, есть только vkontakte"
     assert evaluate("smm", lead(instagram="https://instagram.com/x"), None, RULES) is None
+
+
+def test_aivideo_when_no_video_channel():
+    insta = evaluate("aivideo", lead(reviews=60, rating=4.6, instagram="https://instagram.com/x"), None, RULES)
+    assert insta.reason.startswith("Ведут Instagram, но нет TikTok и YouTube") and insta.score == 40 + 15 + 20
+    bare = evaluate("aivideo", lead(reviews=60, rating=4.6), None, RULES)
+    assert bare.reason.startswith("Нет видео-каналов") and bare.score < insta.score
+    assert evaluate("aivideo", lead(socials={"tiktok": "https://tiktok.com/@x"}), None, RULES) is None
+    assert evaluate("aivideo", lead(socials={"youtube": "https://youtube.com/@x"}), None, RULES) is None
+    assert evaluate("aivideo", lead(urls=["https://www.youtube.com/@clinic"]), None, RULES) is None
 
 
 def test_chain_and_review_candidates():
