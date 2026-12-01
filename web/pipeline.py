@@ -20,6 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
 
+from leadgen import segments
 from leadgen.config import Rules, Settings
 from leadgen.models import Lead, normalize
 from leadgen.qualify import Qualification, branch_counts
@@ -89,7 +90,9 @@ class ApifyPlaces:
 
     def start(self, city: str, niche: str, limit: int) -> str:
         # locale не передаём: с "ru_RU" актор не находит казахстанские места (см. twogis_apify.py)
-        run_input = {"searchQueries": [niche], "city": city, "maxItems": limit}
+        run_input: dict[str, Any] = {"searchQueries": segments.queries(niche), "city": city, "maxItems": limit}
+        if per_query := segments.per_query(niche, limit):
+            run_input["maxItemsPerQuery"] = per_query
         return self.actor.start(run_input, limit, max_usd=limit / 1000 * self.price * 1.5 + 0.05)
 
     def result(self, token: str, city: str, limit: int) -> list[dict[str, Any]] | None:
@@ -214,6 +217,14 @@ def advance(database: Database, search_id: int, ctx: Context) -> None:
                 c.execute("UPDATE searches SET claimed_at = NULL WHERE id = ?", (search_id,))
 
 
+def _places(s: Any, ctx: Context) -> list[dict[str, Any]] | None:
+    """Места из 2ГИС; для готового сегмента (например «бренды одежды») — без тех, кто под него не подходит."""
+    items = ctx.places.result(s["places_run"], s["city"], s["place_limit"])
+    if items is None or s["demo"]:
+        return items
+    return segments.keep(s["niche"], items)
+
+
 def _step(c: Conn, search_id: int, ctx: Context) -> None:
     s = c.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone()
     if s is None or s["status"] not in ACTIVE:
@@ -234,7 +245,7 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
         return
 
     if status == "places":
-        items = ctx.places.result(s["places_run"], s["city"], s["place_limit"])
+        items = _places(s, ctx)
         if items is None:
             return
         summary = Summary()
@@ -266,7 +277,7 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
 def _service_step(c: Conn, s: Any, status: str, ctx: Context, service: str) -> None:
     """Чат-бот, онлайн-запись, отзывы, Instagram: смотрим все места (кроме сетей), доказательство — в отзывах."""
     if status == "places":
-        items = ctx.places.result(s["places_run"], s["city"], s["place_limit"])
+        items = _places(s, ctx)
         if items is None:
             return
         leads = [lead for lead in (_safe_normalize(raw) for raw in items) if lead]

@@ -479,6 +479,16 @@ def test_aivideo_needs_no_reviews(tmp_path):
     assert leads and all(x["service"] == "aivideo" for x in leads.values())
 
 
+def test_segment_drops_places_outside_it(tmp_path):
+    items = [{**SAMPLE[0], "placeId": "s1", "name": "КГУ «Школа-гимназия № 12»", "categoryPrimary": "Школы"},
+             {**SAMPLE[0], "placeId": "s2", "name": "Coding Kids", "categoryPrimary": "Школы программирования"}]
+    c = make_client(tmp_path, places=FakePlaces(items=items))
+    register(c)
+    run = search(c, niche="современные школы", service="aivideo").json()
+    assert run["status"] == "done"
+    assert set(names(c)) == {"Coding Kids"}
+
+
 def test_same_place_is_a_lead_for_each_service(client):
     search(client)
     search(client, service="smm")
