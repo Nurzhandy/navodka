@@ -2,10 +2,13 @@
 
 «Сайт» отбирается как раньше (qualify.py + site_audit.py + отзывы). Остальные услуги решаются здесь:
 по отзывам 2ГИС (чат-бот, онлайн-запись, работа с отзывами) или по карточке (Instagram, AI-видео).
+AI-видео — два разных продукта: органика для соцсетей (нет TikTok и YouTube) и креативы для таргета
+(бизнес уже платит за рекламу в 2ГИС — бюджет на рекламу есть).
 """
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 
@@ -30,7 +33,8 @@ SERVICES: dict[str, Service] = {s.key: s for s in (
     Service("booking", "онлайн-запись", "Онлайн-запись", needs_reviews=True, pain_kinds=("booking", "waiting")),
     Service("reputation", "работу с отзывами", "Отзывы", needs_reviews=True),
     Service("smm", "ведение Instagram", "Instagram", needs_reviews=False),
-    Service("aivideo", "AI-видео для рекламы", "AI-видео", needs_reviews=False),
+    Service("aivideo", "AI-видео для соцсетей", "AI-видео", needs_reviews=False),
+    Service("aiads", "AI-видео для таргета", "AI-таргет", needs_reviews=False),
 )}
 VIDEO_CHANNELS = ("tiktok", "youtube")
 DEFAULT = "site"
@@ -78,6 +82,21 @@ def _pain_reason(insight: ReviewInsight, kinds: tuple[str, ...]) -> tuple[str, i
     return ("Клиенты пишут: " + ", ".join(parts) if parts else ""), sum(counts.values())
 
 
+# в рекламном тексте есть конкретное предложение — значит, рекламу делают всерьёз и считают отдачу
+_OFFER = re.compile(r"скидк|акци|рассрочк|бесплатн|подар|кешбэк|\d\s*%|\d\s*(₸|тг|тенге)")
+
+
+def _card_score(lead: Lead, rules: Rules, evidence: int) -> int:
+    """AI-видео: признаки из карточки. Аудитория (до 80) сжата до 60, чтобы баллы не упирались в 100."""
+    return min(100, round(_audience(lead, rules) * 0.75) + evidence)
+
+
+def _has_video(lead: Lead) -> bool:
+    """Видео уже снимают: в карточке есть TikTok или YouTube."""
+    video_links = any(h in u for u in lead.urls for h in ("tiktok.com", "youtube.com", "youtu.be"))
+    return video_links or any(k in lead.socials for k in VIDEO_CHANNELS)
+
+
 def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rules) -> Verdict | None:
     """Лид ли этот бизнес для услуги агентства. None — нет признаков, что услуга ему нужна."""
     if service == "smm":
@@ -90,13 +109,23 @@ def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rul
 
     if service == "aivideo":
         # Видео уже снимают — есть TikTok или YouTube. Иначе видео-канала нет: с Instagram — готовы к Reels.
-        video_links = any(h in u for u in lead.urls for h in ("tiktok.com", "youtube.com", "youtu.be"))
-        if video_links or any(k in lead.socials for k in VIDEO_CHANNELS):
+        if _has_video(lead):
             return None
         has_instagram = bool(lead.instagram or "instagram" in lead.socials)
         reason = ("Ведут Instagram, но нет TikTok и YouTube — нет видео для Reels и рекламы" if has_instagram
                   else "Нет видео-каналов: ни TikTok, ни YouTube, ни Instagram")
-        return Verdict(reason, min(100, _audience(lead, rules) + (20 if has_instagram else 10)), [])
+        return Verdict(reason, _card_score(lead, rules, 25 if has_instagram else 10), [])
+
+    if service == "aiads":
+        if not lead.advertised:
+            return None
+        has_video = _has_video(lead)
+        promo = " ".join(lead.promo.split())
+        reason = "Платят за рекламу в 2ГИС" + (f": «{promo[:120]}»" if promo else "")
+        if not has_video:
+            reason += ". Видео-каналов нет — креативов для таргета, скорее всего, тоже"
+        offer = bool(_OFFER.search(promo.lower()))
+        return Verdict(reason, _card_score(lead, rules, 15 + (0 if has_video else 15) + (10 if offer else 0)), [])
 
     if insight is None:  # остальным услугам нужны отзывы
         return None

@@ -31,6 +31,8 @@ class Lead:
     reviews: int
     twogis_url: str
     branches: int | None = None  # chainBranchCount: сколько филиалов у организации
+    advertised: bool = False  # isAdvertised: платит за рекламу в 2ГИС
+    promo: str = ""  # promoText: рекламный текст карточки
 
 
 def host_of(url: str) -> str | None:
@@ -142,4 +144,6 @@ def normalize(raw: dict[str, Any]) -> Lead | None:
         reviews=_int(raw.get("reviewCount")),
         twogis_url=_str(raw.get("url")),
         branches=_int(raw.get("chainBranchCount")) or None,
+        advertised=raw.get("isAdvertised") is True,
+        promo=_str(raw.get("promoText")),
     )

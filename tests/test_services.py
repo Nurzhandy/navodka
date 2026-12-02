@@ -19,7 +19,7 @@ BUSY = dict(reviews=250, rating=4.8, whatsapp="https://wa.me/77010000000", urls=
 
 
 def test_five_services():
-    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm", "aivideo"]
+    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm", "aivideo", "aiads"]
     assert SERVICES["chatbot"].sell == "чат-бота для WhatsApp"
 
 
@@ -67,12 +67,34 @@ def test_smm_when_no_instagram():
 
 def test_aivideo_when_no_video_channel():
     insta = evaluate("aivideo", lead(reviews=60, rating=4.6, instagram="https://instagram.com/x"), None, RULES)
-    assert insta.reason.startswith("Ведут Instagram, но нет TikTok и YouTube") and insta.score == 40 + 15 + 20
+    assert insta.reason.startswith("Ведут Instagram, но нет TikTok и YouTube")
+    assert insta.score == round((40 + 15) * 0.75) + 25
     bare = evaluate("aivideo", lead(reviews=60, rating=4.6), None, RULES)
     assert bare.reason.startswith("Нет видео-каналов") and bare.score < insta.score
     assert evaluate("aivideo", lead(socials={"tiktok": "https://tiktok.com/@x"}), None, RULES) is None
     assert evaluate("aivideo", lead(socials={"youtube": "https://youtube.com/@x"}), None, RULES) is None
     assert evaluate("aivideo", lead(urls=["https://www.youtube.com/@clinic"]), None, RULES) is None
+
+
+def test_aiads_needs_paid_ads_in_2gis():
+    assert evaluate("aiads", lead(reviews=60, rating=4.6), None, RULES) is None
+    promo = "  Горящие туры!\n 9 лет на рынке "
+    no_video = evaluate("aiads", lead(reviews=60, rating=4.6, advertised=True, promo=promo), None, RULES)
+    assert no_video.reason == ("Платят за рекламу в 2ГИС: «Горящие туры! 9 лет на рынке». "
+                               "Видео-каналов нет — креативов для таргета, скорее всего, тоже")
+    assert no_video.score == round((40 + 15) * 0.75) + 15 + 15  # «Горящие туры» — без конкретного предложения
+    offer = evaluate("aiads", lead(reviews=60, rating=4.6, advertised=True, promo="Скидка 20%"), None, RULES)
+    assert offer.score == no_video.score + 10
+    with_video = evaluate("aiads", lead(reviews=60, rating=4.6, advertised=True,
+                                        socials={"youtube": "https://youtube.com/@x"}), None, RULES)
+    assert with_video.reason == "Платят за рекламу в 2ГИС" and with_video.score == no_video.score - 15
+
+
+def test_ad_fields_from_2gis_card():
+    from leadgen.models import normalize
+    card = normalize({"placeId": "1", "name": "Тур", "isAdvertised": True, "promoText": "Горящие туры"})
+    assert card.advertised and card.promo == "Горящие туры"
+    assert not normalize({"placeId": "2", "name": "Тур", "isAdvertised": "false"}).advertised
 
 
 def test_chain_and_review_candidates():

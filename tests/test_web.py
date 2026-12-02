@@ -479,6 +479,16 @@ def test_aivideo_needs_no_reviews(tmp_path):
     assert leads and all(x["service"] == "aivideo" for x in leads.values())
 
 
+def test_aiads_takes_only_advertised(tmp_path):
+    items = [{**SAMPLE[0], "placeId": "a1", "name": "Платит", "isAdvertised": True, "promoText": "Скидка 20%"},
+             {**SAMPLE[0], "placeId": "a2", "name": "Не платит"}]
+    c = make_client(tmp_path, places=FakePlaces(items=items))
+    register(c)
+    assert search(c, service="aiads").json()["status"] == "done"
+    leads = names(c)
+    assert set(leads) == {"Платит"} and "«Скидка 20%»" in leads["Платит"]["reason"]
+
+
 def test_segment_drops_places_outside_it(tmp_path):
     items = [{**SAMPLE[0], "placeId": "s1", "name": "КГУ «Школа-гимназия № 12»", "categoryPrimary": "Школы"},
              {**SAMPLE[0], "placeId": "s2", "name": "Coding Kids", "categoryPrimary": "Школы программирования"}]
@@ -509,7 +519,7 @@ def test_review_services_unavailable_without_reviews(client):
     me = client.get("/api/me").json()
     available = {s["key"]: s["available"] for s in me["services"]}
     assert available == {"site": True, "chatbot": False, "booking": False, "reputation": False,
-                         "smm": True, "aivideo": True}
+                         "smm": True, "aivideo": True, "aiads": True}
     r = search(client, service="booking")
     assert r.status_code == 400 and "отзывам" in r.json()["detail"]
 
