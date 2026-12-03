@@ -93,6 +93,11 @@ COLUMNS = (
     ("leads", "unanswered_negative", "INTEGER NOT NULL DEFAULT 0"),
     ("searches", "service", "TEXT NOT NULL DEFAULT 'site'"),
     ("leads", "service", "TEXT NOT NULL DEFAULT 'site'"),
+    ("agencies", "plan", "TEXT"),
+    ("agencies", "subscription_status", "TEXT"),
+    ("agencies", "stripe_customer_id", "TEXT"),
+    ("agencies", "stripe_subscription_id", "TEXT"),
+    ("agencies", "current_period_end", "INTEGER"),
 )
 
 # одно место — один лид на каждую услугу агентства (сайт и чат-бот для одной клиники — две разные продажи)

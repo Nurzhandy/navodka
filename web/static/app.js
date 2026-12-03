@@ -216,11 +216,13 @@ async function enterApp(me) {
   const sel = $("#limit");
   sel.replaceChildren(...LIMITS.filter((n) => n <= me.max_limit).map((n) => el("option", { value: n, text: String(n) })));
   sel.value = String(Math.min(200, me.max_limit));
+  renderBilling(me.billing);
 
   $("#auth").hidden = true;
   $("#app").hidden = false;
   $("#boot").hidden = true;
   await Promise.all([loadLeads(), loadRuns()]);
+  afterCheckout();
 }
 
 // ---------- поиски ----------
@@ -258,11 +260,107 @@ async function startSearch(e) {
     state.runs = [run, ...state.runs.filter((r) => r.id !== run.id)];
     renderRuns();
     pollSoon();
+    refreshBilling();
   } catch (ex) {
     err.textContent = ex.message;
+    if (ex.status === 402) openPricing();
   } finally {
     btn.disabled = isBusy();
   }
+}
+
+// ---------- подписка ----------
+
+const money = (n) => `${n.toLocaleString("ru-RU")} ₸`;
+
+function renderBilling(b) {
+  state.billing = b;
+  const chip = $("#plan-chip");
+  if (!b || (!b.paywall && b.kind === "trial")) { chip.hidden = true; return; }
+  chip.hidden = false;
+  chip.dataset.kind = b.kind;
+  chip.dataset.empty = String(b.kind === "trial" && b.trial_left === 0);
+  chip.textContent = b.kind === "owner" ? "Владелец: без подписки"
+    : b.kind === "paid" ? `Тариф «${b.plan_name}»`
+    : b.trial_left > 0 ? `Пробный: ${b.trial_left} из ${b.trial_total} поисков` : "Пробные поиски закончились";
+  // в пробном поиске — до 50 мест
+  const sel = $("#limit");
+  if (b.kind === "trial" && b.paywall && Number(sel.value) > b.trial_max_places) sel.value = String(b.trial_max_places);
+}
+
+async function refreshBilling() {
+  try { renderBilling((await api("/api/me")).billing); } catch { /* не мешаем поиску */ }
+}
+
+function openPricing() {
+  const b = state.billing;
+  if (!b) return;
+  $("#pricing-lead").textContent = b.kind === "paid"
+    ? `Сейчас у вас тариф «${b.plan_name}». Поменять тариф или карту, отменить подписку — в кабинете Stripe.`
+    : b.kind === "owner" ? "Ваш аккаунт ищет без подписки."
+    : `В пробном режиме — ${b.trial_total} поиска до ${b.trial_max_places} мест. Осталось: ${b.trial_left}. Подписка снимает ограничение.`;
+  $("#tiers").replaceChildren(...b.plans.map((p) => {
+    const current = b.kind === "paid" && b.plan === p.key;
+    const btn = el("button", { class: `btn ${p.key === "agency" ? "btn-primary" : "btn-quiet"}`, type: "button",
+      text: current ? "Ваш тариф" : "Оформить" });
+    btn.disabled = current || !b.payments || b.kind === "paid";
+    btn.addEventListener("click", () => subscribe(p.key, btn));
+    return el("div", { class: `tier${p.key === "agency" ? " is-main" : ""}${current ? " is-current" : ""}` },
+      el("p", { class: "tier-name", text: p.name }),
+      el("p", { class: "tier-price" }, money(p.price), el("small", { text: " в месяц" })),
+      el("ul", { class: "tier-facts" },
+        el("li", { text: `${p.places.toLocaleString("ru-RU")} мест в месяц` }),
+        el("li", { text: p.note })),
+      btn);
+  }));
+  const foot = $("#pricing-foot");
+  foot.replaceChildren();
+  if (!b.payments) foot.append("Оплата картой скоро заработает. Пока напишите нам — включим тариф вручную.");
+  else if (b.kind === "paid") {
+    foot.append("Оплата и чеки — через Stripe.");
+    const manage = el("button", { class: "btn btn-quiet", type: "button", text: "Управлять подпиской" });
+    manage.addEventListener("click", () => manageSubscription(manage));
+    foot.append(manage);
+  } else foot.append("Оплата картой через Stripe. Подписку можно отменить в любой момент.");
+  $("#pricing").showModal();
+}
+
+async function subscribe(plan, btn) {
+  btn.disabled = true;
+  try {
+    const { url } = await api("/api/billing/checkout", { method: "POST", body: { plan } });
+    window.location.assign(url);
+  } catch (ex) {
+    toast(ex.message);
+    btn.disabled = false;
+  }
+}
+
+async function manageSubscription(btn) {
+  btn.disabled = true;
+  try {
+    const { url } = await api("/api/billing/portal", { method: "POST" });
+    window.location.assign(url);
+  } catch (ex) {
+    toast(ex.message);
+    btn.disabled = false;
+  }
+}
+
+// вернулись со страницы оплаты: подписка включается вебхуком, ждём его несколько секунд
+async function afterCheckout() {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("billing");
+  if (!result) return;
+  history.replaceState(null, "", window.location.pathname);
+  if (result === "cancel") { toast("Оплата отменена"); return; }
+  toast("Оплата прошла. Включаем подписку…");
+  for (let i = 0; i < 8; i += 1) {
+    await new Promise((r) => setTimeout(r, 2000));
+    await refreshBilling();
+    if (state.billing?.kind === "paid") { toast(`Подписка «${state.billing.plan_name}» включена`); return; }
+  }
+  toast("Оплата получена, подписка включится в течение минуты. Обновите страницу.");
 }
 
 const ACTIVE = ["queued", "places", "reviews"];
@@ -606,6 +704,8 @@ function init() {
   $("#auth-form").addEventListener("submit", submitAuth);
   $("#logout").addEventListener("click", logout);
   $("#finder").addEventListener("submit", startSearch);
+  $("#plan-chip").addEventListener("click", openPricing);
+  $("#pricing-close").addEventListener("click", () => $("#pricing").close());
   $("#finder").elements.niche.addEventListener("change", syncInstagramChoice);
   $("#scrim").addEventListener("click", closeDrawer);
   $("#d-close").addEventListener("click", closeDrawer);

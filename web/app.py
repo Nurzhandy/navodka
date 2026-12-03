@@ -4,6 +4,7 @@
 import csv
 import io
 import json
+import logging
 import os
 import re
 from collections.abc import Callable, Iterator
@@ -25,7 +26,7 @@ from leadgen.services import DEFAULT as DEFAULT_SERVICE
 from leadgen.services import SERVICES
 from leadgen.site_audit import Fetch, http_fetch
 from leadgen.sources import instagram as instagram_src
-from web import auth
+from web import auth, billing
 from web.db import STATUSES, Conn, Database, now
 from web.pipeline import ACTIVE, ROOT, Context, DemoPlaces, PlacesSource, ReviewsSource, advance, apify_sources
 
@@ -69,9 +70,23 @@ class Register(BaseModel):
         return v
 
 
+log = logging.getLogger("navodka.web")
+
+
 class Login(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=128)
+
+
+class Checkout(BaseModel):
+    plan: str
+
+    @field_validator("plan")
+    @classmethod
+    def known_plan(cls, v: str) -> str:
+        if v not in billing.PLANS:
+            raise ValueError("Неизвестный тариф")
+        return v
 
 
 class NewSearch(BaseModel):
@@ -135,6 +150,8 @@ def create_app(
     places: PlacesSource | None = None,
     reviews: ReviewsSource | None | bool = True,
     instagram: PlacesSource | None = None,
+    stripe: billing.StripeBilling | None | bool = True,
+    paywall: bool | None = None,
     audit: Fetch | None | bool = True,
     monthly_places: int | None = None,
     cookie_secure: bool | None = None,
@@ -166,6 +183,11 @@ def create_app(
     site_monthly = int(os.getenv("NAVODKA_SITE_MONTHLY_PLACES", "20000"))
     secure = cookie_secure if cookie_secure is not None else os.getenv("NAVODKA_SECURE_COOKIE") == "1"
     throttle = auth.LoginThrottle()
+    payments = billing.from_env() if stripe is True else (stripe or None)
+    # без оплаты в демо-режиме: там поиск ничего не стоит
+    paywalled = (os.getenv("NAVODKA_PAYWALL", "1") == "1") if paywall is None else paywall
+    paywalled = paywalled and not demo
+    owners = billing.owner_emails()
     max_limit = min(500, settings.max_places_per_run)
 
     app = FastAPI(title="Наводка", docs_url=None, redoc_url=None, openapi_url=None)
@@ -207,9 +229,22 @@ def create_app(
             COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure, path="/"
         )
 
-    def me(agency: Any) -> dict[str, Any]:
+    AGENCY_COLUMNS = ("id, name, email, plan, subscription_status, stripe_customer_id, stripe_subscription_id, "
+                      "current_period_end")
+
+    def searches_used(c: Conn, agency_id: int) -> int:
+        return c.execute(
+            "SELECT COUNT(*) AS n FROM searches WHERE agency_id = ? AND status != 'error'", (agency_id,)
+        ).fetchone()["n"]
+
+    def access_of(c: Conn, agency: Any) -> billing.Access:
+        return billing.access(agency, searches_used(c, agency["id"]), owners)
+
+    def me(agency: Any, c: Conn) -> dict[str, Any]:
         return {
             "agency": agency["name"], "email": agency["email"], "demo": demo, "reviews": ctx.reviews is not None,
+            "billing": {**access_of(c, agency).payload(), "paywall": paywalled, "payments": payments is not None,
+                        "plans": billing.plans_payload()},
             "max_limit": max_limit, "statuses": STATUS_LABELS,
             "services": [{"key": sv.key, "sell": sv.sell, "short": sv.short,
                           "available": ctx.reviews is not None or not sv.needs_reviews} for sv in SERVICES.values()],
@@ -229,14 +264,14 @@ def create_app(
         except db.integrity_errors:
             raise HTTPException(409, "Этот e-mail уже зарегистрирован. Войдите в кабинет.") from None
         set_cookie(response, token)
-        return me(c.execute("SELECT id, name, email FROM agencies WHERE id = ?", (row["id"],)).fetchone())
+        return me(c.execute(f"SELECT {AGENCY_COLUMNS} FROM agencies WHERE id = ?", (row["id"],)).fetchone(), c)
 
     @app.post("/api/auth/login")
     def login(body: Login, response: Response, c: DB) -> dict[str, Any]:
         email = body.email.strip().lower()
         if throttle.blocked(email):
             raise HTTPException(429, "Слишком много попыток. Подождите 15 минут.")
-        row = c.execute("SELECT id, name, email, pw_hash FROM agencies WHERE email = ?", (email,)).fetchone()
+        row = c.execute(f"SELECT {AGENCY_COLUMNS}, pw_hash FROM agencies WHERE email = ?", (email,)).fetchone()
         if not auth.verify_password(body.password, row["pw_hash"] if row else auth.DUMMY_HASH) or row is None:
             throttle.fail(email)
             raise HTTPException(401, "Неверный e-mail или пароль")
@@ -244,7 +279,7 @@ def create_app(
         with c.tx():
             token = auth.create_session(c, row["id"])
         set_cookie(response, token)
-        return me(row)
+        return me(row, c)
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(response: Response, c: DB, navodka_sid: Annotated[str | None, Cookie()] = None) -> None:
@@ -253,8 +288,46 @@ def create_app(
         response.delete_cookie(COOKIE, path="/")
 
     @app.get("/api/me")
-    def get_me(agency: Agency) -> dict[str, Any]:
-        return me(agency)
+    def get_me(agency: Agency, c: DB) -> dict[str, Any]:
+        return me(agency, c)
+
+    # --- подписка ---
+
+    def base_url(request: Request) -> str:
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or "localhost"
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+        return f"{proto}://{host}"
+
+    @app.post("/api/billing/checkout")
+    def checkout(body: Checkout, request: Request, agency: Agency) -> dict[str, str]:
+        if payments is None:
+            raise HTTPException(503, "Оплата пока не подключена. Напишите нам — включим доступ вручную.")
+        try:
+            return {"url": payments.checkout_url(agency, billing.PLANS[body.plan], base_url(request))}
+        except billing.BillingError as e:
+            raise HTTPException(502, f"Stripe не открыл оплату: {e}") from None
+
+    @app.post("/api/billing/portal")
+    def portal(request: Request, agency: Agency) -> dict[str, str]:
+        if payments is None or not agency["stripe_customer_id"]:
+            raise HTTPException(400, "Подписки ещё нет")
+        try:
+            return {"url": payments.portal_url(agency["stripe_customer_id"], base_url(request))}
+        except billing.BillingError as e:
+            raise HTTPException(502, f"Stripe не открыл кабинет подписки: {e}") from None
+
+    @app.post("/api/stripe/webhook")
+    async def stripe_webhook(request: Request) -> dict[str, str]:
+        if payments is None:
+            raise HTTPException(503, "Оплата не подключена")
+        try:
+            event = payments.event(await request.body(), request.headers.get("stripe-signature"))
+        except billing.BillingError as e:
+            raise HTTPException(400, str(e)) from None
+        with db.session() as c:
+            result = billing.apply_event(c, event)
+        log.info("Stripe %s: %s", event.get("type"), result)
+        return {"ok": result}
 
     # --- поиски ---
 
@@ -286,6 +359,21 @@ def create_app(
                 raise HTTPException(400, "Фрилансеров из Instagram Наводка ищет только под услугу «парсер клиентов».")
             if body.limit > instagram_src.MAX_PROFILES:
                 raise HTTPException(400, f"В Instagram за один поиск — до {instagram_src.MAX_PROFILES} профилей.")
+        place_cap = monthly
+        if paywalled:
+            acc = access_of(c, agency)
+            if acc.kind == "trial":
+                if acc.trial_left <= 0:
+                    raise HTTPException(402, f"Пробные {billing.TRIAL_SEARCHES} поиска закончились. "
+                                             "Оформите подписку, чтобы искать дальше.")
+                if body.limit > billing.TRIAL_MAX_PLACES:
+                    raise HTTPException(400, f"В пробном поиске — до {billing.TRIAL_MAX_PLACES} мест.")
+            elif acc.kind == "paid":
+                place_cap = acc.plan.places
+                needs_reviews = SERVICES[body.service].needs_reviews or segments.is_instagram(body.niche)
+                if needs_reviews and not acc.plan.reviews:
+                    raise HTTPException(402, f"В тарифе «{acc.plan.name}» нет поиска по отзывам и в Instagram. "
+                                             "Он есть в тарифах «Агентство» и «Студия».")
         if _active_ids(c, agency["id"]):
             raise HTTPException(409, "Предыдущий поиск ещё идёт. Дождитесь его результатов.")
         month = datetime.now(UTC).strftime("%Y-%m")
@@ -294,9 +382,9 @@ def create_app(
             "AND substr(created_at, 1, 7) = ?",
             (agency["id"], month),
         ).fetchone()["used"]
-        if not demo and used + body.limit > monthly:
-            left = max(0, monthly - used)
-            raise HTTPException(400, f"Лимит месяца — {monthly} мест, осталось {left}. Уменьшите число мест.")
+        if not demo and used + body.limit > place_cap:
+            left = max(0, place_cap - used)
+            raise HTTPException(400, f"Лимит месяца — {place_cap} мест, осталось {left}. Уменьшите число мест.")
         # общий потолок на весь сайт: регистрация открыта, а платит за Apify владелец сайта
         everyone = c.execute(
             "SELECT COALESCE(SUM(place_limit), 0) AS used FROM searches WHERE status != 'error' AND demo = 0 "
