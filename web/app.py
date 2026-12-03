@@ -325,10 +325,11 @@ def create_app(
         try:
             event = payments.event(await request.body(), request.headers.get("stripe-signature"))
         except billing.BillingError as e:
+            log.warning("Stripe webhook отклонён: %s", e)  # видно в логах Vercel
             raise HTTPException(400, str(e)) from None
         with db.session() as c:
             result = billing.apply_event(c, event)
-        log.info("Stripe %s: %s", event.get("type"), result)
+        log.warning("Stripe %s: %s", event.get("type"), result)
         return {"ok": result}
 
     # --- поиски ---
