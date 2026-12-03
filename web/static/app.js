@@ -225,6 +225,20 @@ async function enterApp(me) {
 
 // ---------- поиски ----------
 
+const INSTAGRAM_NICHE = "фрилансеры в instagram";
+const isInstagram = (niche) => (niche || "").trim().toLowerCase().replace(/\s+/g, " ") === INSTAGRAM_NICHE;
+
+// фрилансеров из Instagram Наводка ищет только под «парсер клиентов» и не больше 100 профилей
+function syncInstagramChoice() {
+  const f = $("#finder").elements;
+  if (!isInstagram(f.niche.value)) return;
+  if ([...f.service.options].some((o) => o.value === "leadparser" && !o.disabled)) f.service.value = "leadparser";
+  if (Number(f.limit.value) > 100) {
+    const fit = [...f.limit.options].map((o) => Number(o.value)).filter((n) => n <= 100).pop();
+    if (fit) f.limit.value = String(fit);
+  }
+}
+
 async function startSearch(e) {
   e.preventDefault();
   const f = e.currentTarget.elements;
@@ -285,7 +299,7 @@ function runResult(r) {
   if (ACTIVE.includes(r.status)) {
     const text = r.status === "reviews"
       ? `Читаю отзывы в 2ГИС у ${r.leads} ${plural(r.leads, "места", "мест", "мест")}`
-      : "Ищу места в 2ГИС. Обычно 1–3 минуты.";
+      : isInstagram(r.niche) ? "Ищу фрилансеров в Instagram. Обычно 1–3 минуты." : "Ищу места в 2ГИС. Обычно 1–3 минуты.";
     return [el("span", { text }), el("span", { class: "run-progress", "aria-hidden": "true" })];
   }
   if (r.status === "error") return r.error || "Поиск остановился с ошибкой";
@@ -365,7 +379,10 @@ function contactChips(lead, big = false) {
   const ig = safeUrl(lead.instagram);
   if (ig) chips.push(el("a", { class: "chip", href: ig, target: "_blank", rel: "noopener noreferrer", text: "Instagram" }));
   const gis = safeUrl(lead.twogis_url);
-  if (gis) chips.push(el("a", { class: "chip", href: gis, target: "_blank", rel: "noopener noreferrer", text: "2ГИС" }));
+  if (gis) {
+    const label = gis.includes("instagram.com") ? "Instagram" : "2ГИС";
+    chips.push(el("a", { class: "chip", href: gis, target: "_blank", rel: "noopener noreferrer", text: label }));
+  }
   if (big && lead.phone) chips.push(el("a", { class: "chip", href: "tel:" + lead.phone.replace(/[^\d+]/g, ""), text: lead.phone }));
   return chips;
 }
@@ -589,6 +606,7 @@ function init() {
   $("#auth-form").addEventListener("submit", submitAuth);
   $("#logout").addEventListener("click", logout);
   $("#finder").addEventListener("submit", startSearch);
+  $("#finder").elements.niche.addEventListener("change", syncInstagramChoice);
   $("#scrim").addEventListener("click", closeDrawer);
   $("#d-close").addEventListener("click", closeDrawer);
   $("#d-note").addEventListener("input", scheduleNote);

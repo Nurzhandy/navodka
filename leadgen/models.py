@@ -34,6 +34,8 @@ class Lead:
     advertised: bool = False  # isAdvertised: платит за рекламу в 2ГИС
     promo: str = ""  # promoText: рекламный текст карточки
     created: str = ""  # createdAt: когда карточка появилась в 2ГИС, «2025-09-01»
+    followers: int | None = None  # Instagram: подписчики (только у фрилансеров из Instagram)
+    bio: str = ""  # Instagram: шапка профиля
 
 
 def host_of(url: str) -> str | None:
@@ -148,4 +150,6 @@ def normalize(raw: dict[str, Any]) -> Lead | None:
         advertised=raw.get("isAdvertised") is True,
         promo=_str(raw.get("promoText")),
         created=_str(raw.get("createdAt"))[:10],
+        followers=_int(raw.get("followersCount")) if raw.get("followersCount") is not None else None,
+        bio=_str(raw.get("biography")),
     )

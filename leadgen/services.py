@@ -100,8 +100,42 @@ def _has_video(lead: Lead) -> bool:
     return video_links or any(k in lead.socials for k in VIDEO_CHANNELS)
 
 
+# фрилансер из Instagram продаёт услуги бизнесу, если об этом сказано в имени или шапке профиля
+_FREELANCE = re.compile(
+    r"таргет|smm|смм|маркетолог|маркетинг|реклам|продвижен|сайт|лендинг|tilda|тильд|веб|web|дизайн|"
+    r"reels|рилс|мобилограф|контент|чат-бот|чатбот|бот\b|автоматизац|meta ads|tiktok ads|трафик|заявк|лидоген|"
+    r"marketing|digital|content|creator|ugc|\bpr\b"
+)
+_TAKES_ORDERS = re.compile(r"услуг|заявк|клиент|пиш|direct|директ|запис|консультац|заказ|жаз|хабарлас")
+
+
+def _instagram_freelancer(lead: Lead, rules: Rules) -> Verdict | None:
+    text = f"{lead.name} {lead.category} {lead.bio}".lower().replace("ё", "е")
+    if not _FREELANCE.search(text):
+        return None
+    parts, evidence = [], 0
+    followers = lead.followers or 0
+    if followers < 2000:
+        parts.append(f"{followers} подписчиков — клиентов ищет сам")
+        evidence += 20
+    elif followers < 10000:
+        parts.append(f"{followers} подписчиков")
+        evidence += 10
+    else:
+        parts.append(f"{followers} подписчиков — скорее блогер или школа")
+    if _TAKES_ORDERS.search(text):
+        parts.append("в шапке зовёт клиентов")
+        evidence += 10
+    contact = rules.contact_points["whatsapp"] if lead.whatsapp else 0
+    if lead.whatsapp:
+        parts.append("WhatsApp в профиле")
+    return Verdict("Фрилансер в Instagram: " + ", ".join(parts), min(100, 40 + contact + evidence), [])
+
+
 def _leadparser(lead: Lead, rules: Rules, today: date | None) -> Verdict | None:
     """Парсер клиентов нужен тем, кто сам продаёт услуги бизнесу, и сильнее всего — тем, у кого клиентов мало."""
+    if lead.place_id.startswith("ig:"):
+        return _instagram_freelancer(lead, rules)
     if not is_digital(lead.name, lead.category):
         return None
     parts, evidence = [], 0

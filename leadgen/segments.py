@@ -65,8 +65,15 @@ ALL = Segment(
     "",  # фильтр — у того сегмента, по чьему запросу место найдено, см. allowed()
 )
 
+# не 2ГИС: профили фрилансеров ищутся в Instagram (leadgen/sources/instagram.py), поиск только под «парсер клиентов»
+INSTAGRAM_FREELANCERS = "фрилансеры в instagram"
+
 SEGMENTS: dict[str, Segment] = {s.label: s for s in (AGENCIES, CLOTHING, SCHOOLS, ALL, DIGITAL)}
 _PARTS = {ALL.label: (AGENCIES, CLOTHING, SCHOOLS)}
+
+
+def is_instagram(niche: str) -> bool:
+    return " ".join(niche.lower().split()) == INSTAGRAM_FREELANCERS
 
 
 def find(niche: str) -> Segment | None:

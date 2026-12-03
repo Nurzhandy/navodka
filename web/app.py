@@ -19,10 +19,12 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
+from leadgen import segments
 from leadgen.config import Settings, load_rules, load_settings
 from leadgen.services import DEFAULT as DEFAULT_SERVICE
 from leadgen.services import SERVICES
 from leadgen.site_audit import Fetch, http_fetch
+from leadgen.sources import instagram as instagram_src
 from web import auth
 from web.db import STATUSES, Conn, Database, now
 from web.pipeline import ACTIVE, ROOT, Context, DemoPlaces, PlacesSource, ReviewsSource, advance, apify_sources
@@ -132,6 +134,7 @@ def create_app(
     settings: Settings | None = None,
     places: PlacesSource | None = None,
     reviews: ReviewsSource | None | bool = True,
+    instagram: PlacesSource | None = None,
     audit: Fetch | None | bool = True,
     monthly_places: int | None = None,
     cookie_secure: bool | None = None,
@@ -151,12 +154,13 @@ def create_app(
         if demo:
             places, reviews = DemoPlaces(), (reviews if reviews not in (True, None) else None)
         else:
-            apify_places, apify_reviews = apify_sources(settings, rules)
+            apify_places, apify_reviews, apify_instagram = apify_sources(settings, rules)
             places, reviews = apify_places, (apify_reviews if reviews is True else reviews or None)
+            instagram = instagram or apify_instagram
     elif reviews is True:
         reviews = None
     audit_fetch: Fetch | None = partial(http_fetch, timeout=rules.audit.timeout) if audit is True else (audit or None)
-    ctx = Context(places=places, reviews=reviews or None, rules=rules, audit=audit_fetch)
+    ctx = Context(places=places, reviews=reviews or None, rules=rules, audit=audit_fetch, instagram=instagram)
 
     monthly = monthly_places if monthly_places is not None else int(os.getenv("NAVODKA_MONTHLY_PLACES", "5000"))
     site_monthly = int(os.getenv("NAVODKA_SITE_MONTHLY_PLACES", "20000"))
@@ -275,6 +279,13 @@ def create_app(
         if SERVICES[body.service].needs_reviews and ctx.reviews is None:
             raise HTTPException(400, "Эта услуга ищет клиентов по отзывам 2ГИС, а в демо-режиме они недоступны. "
                                      "Выберите сайт или Instagram.")
+        if segments.is_instagram(body.niche):
+            if ctx.instagram is None:
+                raise HTTPException(400, "Поиск фрилансеров в Instagram недоступен в демо-режиме.")
+            if body.service != "leadparser":
+                raise HTTPException(400, "Фрилансеров из Instagram Наводка ищет только под услугу «парсер клиентов».")
+            if body.limit > instagram_src.MAX_PROFILES:
+                raise HTTPException(400, f"В Instagram за один поиск — до {instagram_src.MAX_PROFILES} профилей.")
         if _active_ids(c, agency["id"]):
             raise HTTPException(409, "Предыдущий поиск ещё идёт. Дождитесь его результатов.")
         month = datetime.now(UTC).strftime("%Y-%m")

@@ -28,6 +28,7 @@ from leadgen.reviews import ReviewInsight, by_place, quotes_payload, rescore
 from leadgen.services import SERVICES, evaluate, is_chain, review_candidates
 from leadgen.sheets import COLUMNS, to_row
 from leadgen.site_audit import Fetch
+from leadgen.sources import instagram
 from leadgen.sources.twogis_apify import SourceError, places_from_items
 from run import Summary, process
 from web.db import Conn, Database, ago, now
@@ -119,11 +120,36 @@ class ApifyReviews:
         return self.actor.result(token)
 
 
-def apify_sources(settings: Settings, rules: Rules) -> tuple[PlacesSource, ReviewsSource]:
+class ApifyInstagram:
+    """Фрилансеры из Instagram: по одному запуску актора на профессию, токен — список запусков."""
+
+    def __init__(self, client: Any) -> None:
+        self.actor = _Actor(client, instagram.ACTOR_ID)
+
+    def start(self, city: str, niche: str, limit: int) -> str:
+        n = instagram.per_query(limit)
+        runs = [
+            self.actor.start({"search": q, "searchType": "user", "searchLimit": n}, n,
+                             max_usd=n * instagram.PRICE_PER_PROFILE_USD * 1.5 + 0.05)
+            for q in instagram.queries(city)
+        ]
+        return json.dumps(runs)
+
+    def result(self, token: str, city: str, limit: int) -> list[dict[str, Any]] | None:
+        items: list[dict[str, Any]] = []
+        for run in json.loads(token):
+            part = self.actor.result(run)
+            if part is None:
+                return None
+            items.extend(part)
+        return instagram.places_from_profiles(items, city, limit)
+
+
+def apify_sources(settings: Settings, rules: Rules) -> tuple[PlacesSource, ReviewsSource, PlacesSource]:
     from apify_client import ApifyClient
 
     client = ApifyClient(settings.apify_token)
-    return ApifyPlaces(client, settings), ApifyReviews(client, rules.reviews.actor_id)
+    return ApifyPlaces(client, settings), ApifyReviews(client, rules.reviews.actor_id), ApifyInstagram(client)
 
 
 # --- демо без Apify ---
@@ -178,6 +204,7 @@ class Context:
     reviews: ReviewsSource | None
     rules: Rules
     audit: Fetch | None
+    instagram: PlacesSource | None = None
 
 
 def _claim(c: Conn, search_id: int) -> bool:
@@ -219,6 +246,8 @@ def advance(database: Database, search_id: int, ctx: Context) -> None:
 
 def _places(s: Any, ctx: Context) -> list[dict[str, Any]] | None:
     """Места из 2ГИС; для готового сегмента (например «бренды одежды») — без тех, кто под него не подходит."""
+    if segments.is_instagram(s["niche"]):
+        return ctx.instagram.result(s["places_run"], s["city"], s["place_limit"]) if ctx.instagram else []
     items = ctx.places.result(s["places_run"], s["city"], s["place_limit"])
     if items is None or s["demo"]:
         return items
@@ -235,7 +264,11 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
 
     status = s["status"]
     if status == "queued":
-        token = ctx.places.start(s["city"], s["niche"], s["place_limit"])
+        source = ctx.instagram if segments.is_instagram(s["niche"]) else ctx.places
+        if source is None:
+            _fail(c, search_id, "Поиск в Instagram сейчас недоступен.")
+            return
+        token = source.start(s["city"], s["niche"], s["place_limit"])
         _update(c, search_id, status="places", places_run=token)
         status, s = "places", {**dict(s), "places_run": token}
 
