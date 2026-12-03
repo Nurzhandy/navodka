@@ -355,6 +355,17 @@ async function afterCheckout() {
   history.replaceState(null, "", window.location.pathname);
   if (result === "cancel") { toast("Оплата отменена"); return; }
   toast("Оплата прошла. Включаем подписку…");
+  const sessionId = params.get("session_id");
+  if (sessionId) {
+    try {
+      const me = await api("/api/billing/confirm", { method: "POST", body: { session_id: sessionId } });
+      renderBilling(me.billing);
+      if (me.billing.kind === "paid" || me.billing.kind === "owner") {
+        toast(`Подписка «${me.billing.plan_name || "оформлена"}» включена`);
+        return;
+      }
+    } catch { /* дождёмся вебхука ниже */ }
+  }
   for (let i = 0; i < 8; i += 1) {
     await new Promise((r) => setTimeout(r, 2000));
     await refreshBilling();

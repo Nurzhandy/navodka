@@ -20,6 +20,13 @@ class FakeStripe(billing.StripeBilling):
         self.checkouts.append((agency["email"], plan.key, base_url))
         return "https://checkout.stripe.com/c/pay/test"
 
+    sessions = {}
+
+    def session(self, session_id):
+        if session_id not in self.sessions:
+            raise billing.BillingError("No such checkout.session")
+        return self.sessions[session_id]
+
     def portal_url(self, customer_id, base_url):
         return f"https://billing.stripe.com/p/session/{customer_id}"
 
@@ -166,3 +173,27 @@ def test_paywall_off_by_default_in_tests(tmp_path):
     register(client)
     for _ in range(5):
         assert search(client, limit=50).status_code == 202
+
+
+def test_return_from_checkout_turns_on_plan_without_webhook(tmp_path):
+    fake = FakeStripe()
+    fake.sessions = {
+        "cs_test_ok": {"id": "cs_test_ok", "client_reference_id": "1", "mode": "subscription", "status": "complete",
+                       "customer": "cus_9", "metadata": {"plan": "studio"},
+                       "subscription": {"id": "sub_9", "status": "active",
+                                        "items": {"data": [{"current_period_end": 1800000000}]}}},
+        "cs_test_open": {"id": "cs_test_open", "client_reference_id": "1", "mode": "subscription", "status": "open",
+                         "metadata": {"plan": "studio"}},
+        "cs_test_other": {"id": "cs_test_other", "client_reference_id": "2", "mode": "subscription",
+                          "status": "complete", "metadata": {"plan": "studio"}},
+    }
+    c = make_client(tmp_path, paywall=True, stripe=fake)
+    register(c)
+    assert c.post("/api/billing/confirm", json={"session_id": "cs_test_open"}).status_code == 400
+    r = c.post("/api/billing/confirm", json={"session_id": "cs_test_other"})
+    assert r.status_code == 400 and "не от вашего" in r.json()["detail"]
+    assert c.post("/api/billing/confirm", json={"session_id": "cs_test_missing"}).status_code == 400
+    assert c.post("/api/billing/confirm", json={"session_id": "not-a-session"}).status_code == 422
+    me = c.post("/api/billing/confirm", json={"session_id": "cs_test_ok"}).json()["billing"]
+    assert me["kind"] == "paid" and me["plan"] == "studio"
+    assert c.post("/api/billing/portal").json()["url"].endswith("cus_9")

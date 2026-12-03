@@ -107,7 +107,8 @@ class StripeBilling:
             }],
             "metadata": {"agency_id": str(agency["id"]), "plan": plan.key},
             "subscription_data": {"metadata": {"agency_id": str(agency["id"]), "plan": plan.key}},
-            "success_url": f"{base_url}/?billing=success",
+            # session_id подставляет Stripe: по нему кабинет сам проверит оплату, не дожидаясь вебхука
+            "success_url": f"{base_url}/?billing=success&session_id={{CHECKOUT_SESSION_ID}}",
             "cancel_url": f"{base_url}/?billing=cancel",
             "allow_promotion_codes": True,
         }
@@ -120,6 +121,14 @@ class StripeBilling:
         except self.stripe.StripeError as e:
             raise BillingError(str(e.user_message or e)) from e
         return str(session.url)
+
+    def session(self, session_id: str) -> dict[str, Any]:
+        """Сессия Checkout вместе с подпиской — прямо из Stripe, по секретному ключу."""
+        try:
+            obj = self.stripe.checkout.Session.retrieve(session_id, api_key=self.key, expand=["subscription"])
+        except self.stripe.StripeError as e:
+            raise BillingError(str(e.user_message or e)) from e
+        return json.loads(json.dumps(obj.to_dict(), default=str))
 
     def portal_url(self, customer_id: str, base_url: str) -> str:
         try:
@@ -145,7 +154,28 @@ def from_env(env: dict[str, str] | None = None) -> StripeBilling | None:
     return StripeBilling(key, secret) if key and secret else None
 
 
-# --- что вебхук меняет в базе ---
+# --- что вебхук или возврат с оплаты меняют в базе ---
+
+def confirm_session(c: Any, agency_id: int, session: dict[str, Any]) -> str:
+    """Возврат со страницы оплаты: включаем тариф, если сессия этого агентства и оплачена."""
+    if str(session.get("client_reference_id")) != str(agency_id):
+        raise BillingError("Эта оплата не от вашего аккаунта")
+    if session.get("mode") != "subscription" or session.get("status") != "complete":
+        raise BillingError("Оплата ещё не завершена")
+    plan = (session.get("metadata") or {}).get("plan")
+    if plan not in PLANS:
+        raise BillingError("Неизвестный тариф в оплате")
+    sub = session.get("subscription")
+    sub_id, status, end = (sub.get("id"), sub.get("status") or "active", _period_end(sub)) if isinstance(sub, dict) \
+        else (sub, "active", None)
+    with c.tx():
+        c.execute(
+            "UPDATE agencies SET stripe_customer_id = ?, stripe_subscription_id = ?, plan = ?, "
+            "subscription_status = ?, current_period_end = COALESCE(?, current_period_end) WHERE id = ?",
+            (session.get("customer"), sub_id, plan, status, end, agency_id),
+        )
+    return f"confirm: агентство {agency_id} → {plan} ({status})"
+
 
 def _period_end(sub: dict[str, Any]) -> int | None:
     end = sub.get("current_period_end")

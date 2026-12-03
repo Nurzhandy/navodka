@@ -89,6 +89,10 @@ class Checkout(BaseModel):
         return v
 
 
+class Confirm(BaseModel):
+    session_id: str = Field(min_length=10, max_length=255, pattern=r"^cs_[A-Za-z0-9_]+$")
+
+
 class NewSearch(BaseModel):
     city: str = Field(min_length=2, max_length=60)
     niche: str = Field(min_length=2, max_length=80)
@@ -308,6 +312,18 @@ def create_app(
             return {"url": payments.checkout_url(agency, billing.PLANS[body.plan], base_url(request))}
         except billing.BillingError as e:
             raise HTTPException(502, f"Stripe не открыл оплату: {e}") from None
+
+    @app.post("/api/billing/confirm")
+    def confirm(body: Confirm, agency: Agency, c: DB) -> dict[str, Any]:
+        if payments is None:
+            raise HTTPException(503, "Оплата не подключена")
+        try:
+            result = billing.confirm_session(c, agency["id"], payments.session(body.session_id))
+        except billing.BillingError as e:
+            raise HTTPException(400, str(e)) from None
+        log.warning("Stripe %s", result)
+        row = c.execute(f"SELECT {AGENCY_COLUMNS} FROM agencies WHERE id = ?", (agency["id"],)).fetchone()
+        return me(row, c)
 
     @app.post("/api/billing/portal")
     def portal(request: Request, agency: Agency) -> dict[str, str]:
