@@ -53,7 +53,8 @@ def agency_for_token(conn: sqlite3.Connection, token: str | None) -> sqlite3.Row
     if not token:
         return None
     return conn.execute(
-        """SELECT a.id, a.name, a.email FROM sessions s JOIN agencies a ON a.id = s.agency_id
+        """SELECT a.id, a.name, a.email, a.plan, a.subscription_status, a.current_period_end
+           FROM sessions s JOIN agencies a ON a.id = s.agency_id
            WHERE s.token_hash = ? AND s.expires_at > ?""",
         (_token_hash(token), datetime.now(UTC).isoformat(timespec="seconds")),
     ).fetchone()

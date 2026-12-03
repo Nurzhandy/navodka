@@ -62,6 +62,7 @@ class FakeReviews:
 
 def make_client(tmp_path, places=None, reviews=False, **kw) -> TestClient:
     places = places or FakePlaces()
+    kw.setdefault("paywall", False)  # подписка проверяется в tests/test_billing.py
     app = create_app(tmp_path / "t.db", settings=kw.pop("settings", settings()), places=places,
                      reviews=reviews, audit=None, **kw)
     client = TestClient(app)

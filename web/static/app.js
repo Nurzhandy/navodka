@@ -217,6 +217,7 @@ async function enterApp(me) {
   const sel = $("#limit");
   sel.replaceChildren(...LIMITS.filter((n) => n <= me.max_limit).map((n) => el("option", { value: n, text: String(n) })));
   sel.value = String(Math.min(200, me.max_limit));
+  renderBilling(me.billing);
 
   $("#auth").hidden = true;
   $("#app").hidden = false;
@@ -259,10 +260,153 @@ async function startSearch(e) {
     state.runs = [run, ...state.runs.filter((r) => r.id !== run.id)];
     renderRuns();
     pollSoon();
+    refreshBilling();
   } catch (ex) {
     err.textContent = ex.message;
+    if (ex.status === 402) openPricing();
   } finally {
     btn.disabled = isBusy();
+  }
+}
+
+// ---------- подписка: оплата переводом в Kaspi, владелец подтверждает ----------
+
+const money = (n) => `${n.toLocaleString("ru-RU")} ₸`;
+const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+
+function renderBilling(b) {
+  state.billing = b;
+  const chip = $("#plan-chip");
+  if (!b || (!b.paywall && b.kind === "trial" && !b.admin)) { chip.hidden = true; return; }
+  chip.hidden = false;
+  chip.dataset.kind = b.kind;
+  chip.dataset.empty = String((b.kind === "trial" && b.trial_left === 0 && !b.pending) || b.renew_soon);
+  chip.textContent = b.kind === "owner" ? "Владелец: заявки на оплату"
+    : b.pending ? "Оплата на проверке"
+    : b.kind === "paid" ? `Тариф «${b.plan_name}» до ${shortDate(b.until)}`
+    : b.trial_left > 0 ? `Пробный: ${b.trial_left} из ${b.trial_total} поисков` : "Пробные поиски закончились";
+  const sel = $("#limit");  // в пробном поиске — до 50 мест
+  if (b.kind === "trial" && b.paywall && Number(sel.value) > b.trial_max_places) sel.value = String(b.trial_max_places);
+  if (b.renew_soon && !state.remindedRenew) {
+    state.remindedRenew = true;
+    toast(`Тариф «${b.plan_name}» заканчивается ${shortDate(b.until)}. Продлите его в «Тарифах».`);
+  }
+}
+
+async function refreshBilling() {
+  try { renderBilling((await api("/api/me")).billing); } catch { /* не мешаем поиску */ }
+}
+
+function openPlanChip() {
+  if (state.billing?.kind === "owner") openAdmin(); else openPricing();
+}
+
+function openPricing() {
+  const b = state.billing;
+  if (!b) return;
+  const pending = b.pending ? b.plans.find((p) => p.key === b.pending.plan) : null;
+  $("#pricing-lead").textContent = pending
+    ? `Заявка на тариф «${pending.name}» (${money(b.pending.amount)}) ждёт проверки. Тариф включится, как только мы увидим перевод в Kaspi.`
+    : b.kind === "paid"
+      ? `Тариф «${b.plan_name}» действует до ${shortDate(b.until)}. Оплатите ещё месяц — срок продлится на 30 дней.`
+      : `В пробном режиме — ${b.trial_total} поиска до ${b.trial_max_places} мест, осталось ${b.trial_left}. Тариф оплачивается переводом в Kaspi на 30 дней.`;
+  $("#tiers").replaceChildren(...b.plans.map((p) => {
+    const current = b.kind === "paid" && b.plan === p.key;
+    const label = current ? "Продлить на 30 дней" : "Оплатить через Kaspi";
+    const btn = el("button", { class: `btn ${p.key === "agency" ? "btn-primary" : "btn-quiet"}`, type: "button", text: label });
+    btn.disabled = Boolean(b.pending);
+    btn.addEventListener("click", () => showPayStep(p));
+    return el("div", { class: `tier${p.key === "agency" ? " is-main" : ""}${current ? " is-current" : ""}` },
+      el("p", { class: "tier-name", text: p.name }),
+      el("p", { class: "tier-price" }, money(p.price), el("small", { text: " в месяц" })),
+      el("ul", { class: "tier-facts" },
+        el("li", { text: `${p.places.toLocaleString("ru-RU")} мест в месяц` }),
+        el("li", { text: p.note })),
+      btn);
+  }));
+  $("#pay-step").hidden = true;
+  $("#tiers").hidden = false;
+  $("#pricing-foot").textContent = "Мы не берём данные карты: вы переводите деньги в Kaspi, а мы включаем тариф вручную, обычно в течение часа.";
+  $("#pricing").showModal();
+}
+
+function showPayStep(plan) {
+  const b = state.billing;
+  state.payPlan = plan;
+  $("#tiers").hidden = true;
+  $("#pay-step").hidden = false;
+  $("#pay-amount").textContent = `${money(plan.price)} — тариф «${plan.name}» на 30 дней`;
+  $("#pay-details").textContent = b.kaspi.details || "Реквизиты Kaspi скоро появятся здесь. Пока напишите нам — пришлём их лично.";
+  const link = $("#pay-link");
+  link.hidden = !b.kaspi.url;
+  if (b.kaspi.url) link.href = b.kaspi.url;
+  $("#pay-error").textContent = "";
+  $("#pay-payer").value = "";
+  $("#pay-payer").focus();
+}
+
+async function sendPayment(e) {
+  e.preventDefault();
+  const payer = $("#pay-payer").value.trim();
+  if (payer.length < 2) { $("#pay-error").textContent = "Напишите, как вы подписаны в Kaspi: имя и первая буква фамилии."; return; }
+  const btn = $("#pay-send");
+  btn.disabled = true;
+  try {
+    const me = await api("/api/billing/request", { method: "POST", body: { plan: state.payPlan.key, payer } });
+    renderBilling(me.billing);
+    $("#pricing").close();
+    toast("Заявка отправлена. Включим тариф, как только увидим перевод.");
+  } catch (ex) {
+    $("#pay-error").textContent = ex.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- заявки на оплату (только владелец) ----------
+
+const PAY_STATUS = { pending: "Ждёт проверки", approved: "Включено", rejected: "Отклонено" };
+
+async function openAdmin() {
+  $("#admin").showModal();
+  await loadAdmin();
+}
+
+async function loadAdmin() {
+  const box = $("#admin-list");
+  let rows;
+  try { rows = await api("/api/admin/payments"); } catch (ex) { box.replaceChildren(el("p", { text: ex.message })); return; }
+  if (!rows.length) { box.replaceChildren(el("p", { class: "admin-empty", text: "Заявок пока нет. Они появятся, когда агентство нажмёт «Я оплатил»." })); return; }
+  box.replaceChildren(...rows.map((r) => {
+    const when = new Date(r.created_at).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const actions = el("div", { class: "admin-actions" });
+    if (r.status === "pending") {
+      const ok = el("button", { class: "btn btn-primary", type: "button", text: "Деньги пришли — включить" });
+      const no = el("button", { class: "btn btn-quiet", type: "button", text: "Отклонить" });
+      ok.addEventListener("click", () => decidePayment(r.id, true, ok));
+      no.addEventListener("click", () => decidePayment(r.id, false, no));
+      actions.append(ok, no);
+    } else {
+      actions.append(el("span", { class: `pay-status is-${r.status}`, text: PAY_STATUS[r.status] || r.status }));
+    }
+    return el("div", { class: `admin-row${r.status === "pending" ? " is-pending" : ""}` },
+      el("div", { class: "admin-main" },
+        el("p", { class: "admin-who", text: `${r.agency} · ${r.email}` }),
+        el("p", { class: "admin-what", text: `${money(r.amount)} — «${r.plan_name}», отправитель в Kaspi: ${r.payer}` }),
+        el("p", { class: "admin-when", text: r.until && r.status === "approved" ? `${when} · тариф до ${shortDate(r.until)}` : when })),
+      actions);
+  }));
+}
+
+async function decidePayment(id, approve, btn) {
+  btn.disabled = true;
+  try {
+    await api(`/api/admin/payments/${id}`, { method: "POST", body: { approve } });
+    toast(approve ? "Тариф включён на 30 дней" : "Заявка отклонена");
+    await loadAdmin();
+  } catch (ex) {
+    toast(ex.message);
+    btn.disabled = false;
   }
 }
 
@@ -730,6 +874,11 @@ function init() {
   $("#auth-form").addEventListener("submit", submitAuth);
   $("#logout").addEventListener("click", logout);
   $("#finder").addEventListener("submit", startSearch);
+  $("#plan-chip").addEventListener("click", openPlanChip);
+  $("#pay-step").addEventListener("submit", sendPayment);
+  $("#pay-back").addEventListener("click", () => { $("#pay-step").hidden = true; $("#tiers").hidden = false; });
+  $("#admin-close").addEventListener("click", () => $("#admin").close());
+  $("#pricing-close").addEventListener("click", () => $("#pricing").close());
   $("#finder").elements.niche.addEventListener("change", syncInstagramChoice);
   $("#scrim").addEventListener("click", closeDrawer);
   $("#d-close").addEventListener("click", closeDrawer);

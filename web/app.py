@@ -4,6 +4,7 @@
 import csv
 import io
 import json
+import logging
 import os
 import re
 import secrets
@@ -26,7 +27,7 @@ from leadgen.services import DEFAULT as DEFAULT_SERVICE
 from leadgen.services import SERVICES
 from leadgen.site_audit import Fetch, http_fetch
 from leadgen.sources import instagram as instagram_src
-from web import auth, report
+from web import auth, billing, report
 from web.db import STATUSES, Conn, Database, now
 from web.pipeline import ACTIVE, ROOT, Context, DemoPlaces, PlacesSource, ReviewsSource, advance, apify_sources
 
@@ -71,9 +72,36 @@ class Register(BaseModel):
         return v
 
 
+log = logging.getLogger("navodka.web")
+
+
 class Login(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=128)
+
+
+class PaymentRequest(BaseModel):
+    plan: str
+    payer: str = Field(min_length=2, max_length=80)
+
+    @field_validator("plan")
+    @classmethod
+    def known_plan(cls, v: str) -> str:
+        if v not in billing.PLANS:
+            raise ValueError("Неизвестный тариф")
+        return v
+
+    @field_validator("payer")
+    @classmethod
+    def clean_payer(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Укажите, как вы подписаны в Kaspi")
+        return v
+
+
+class Decision(BaseModel):
+    approve: bool
 
 
 class NewSearch(BaseModel):
@@ -142,6 +170,7 @@ def create_app(
     places: PlacesSource | None = None,
     reviews: ReviewsSource | None | bool = True,
     instagram: PlacesSource | None = None,
+    paywall: bool | None = None,
     audit: Fetch | None | bool = True,
     monthly_places: int | None = None,
     cookie_secure: bool | None = None,
@@ -174,6 +203,11 @@ def create_app(
     site_monthly = int(os.getenv("NAVODKA_SITE_MONTHLY_PLACES", "20000"))
     secure = cookie_secure if cookie_secure is not None else os.getenv("NAVODKA_SECURE_COOKIE") == "1"
     throttle = auth.LoginThrottle()
+    kaspi = billing.kaspi()
+    # без оплаты в демо-режиме: там поиск ничего не стоит
+    paywalled = (os.getenv("NAVODKA_PAYWALL", "1") == "1") if paywall is None else paywall
+    paywalled = paywalled and not demo
+    owners = billing.owner_emails()
     max_limit = min(500, settings.max_places_per_run)
 
     app = FastAPI(title="Наводка", docs_url=None, redoc_url=None, openapi_url=None)
@@ -215,9 +249,25 @@ def create_app(
             COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure, path="/"
         )
 
-    def me(agency: Any) -> dict[str, Any]:
+    AGENCY_COLUMNS = "id, name, email, plan, subscription_status, current_period_end"
+
+    def searches_used(c: Conn, agency_id: int) -> int:
+        return c.execute(
+            "SELECT COUNT(*) AS n FROM searches WHERE agency_id = ? AND status != 'error'", (agency_id,)
+        ).fetchone()["n"]
+
+    def access_of(c: Conn, agency: Any) -> billing.Access:
+        return billing.access(agency, searches_used(c, agency["id"]), owners)
+
+    def me(agency: Any, c: Conn) -> dict[str, Any]:
+        acc = access_of(c, agency)
+        pending = billing.pending_request(c, agency["id"])
         return {
             "agency": agency["name"], "email": agency["email"], "demo": demo, "reviews": ctx.reviews is not None,
+            "billing": {**acc.payload(), "paywall": paywalled, "kaspi": kaspi, "plans": billing.plans_payload(),
+                        "pending": {"plan": pending["plan"], "amount": pending["amount"],
+                                    "created_at": pending["created_at"]} if pending else None,
+                        "admin": acc.kind == "owner"},
             "max_limit": max_limit, "statuses": STATUS_LABELS,
             "ai": ai_client is not None or pitch.ai_available(),
             "services": [{"key": sv.key, "sell": sv.sell, "short": sv.short,
@@ -238,14 +288,14 @@ def create_app(
         except db.integrity_errors:
             raise HTTPException(409, "Этот e-mail уже зарегистрирован. Войдите в кабинет.") from None
         set_cookie(response, token)
-        return me(c.execute("SELECT id, name, email FROM agencies WHERE id = ?", (row["id"],)).fetchone())
+        return me(c.execute(f"SELECT {AGENCY_COLUMNS} FROM agencies WHERE id = ?", (row["id"],)).fetchone(), c)
 
     @app.post("/api/auth/login")
     def login(body: Login, response: Response, c: DB) -> dict[str, Any]:
         email = body.email.strip().lower()
         if throttle.blocked(email):
             raise HTTPException(429, "Слишком много попыток. Подождите 15 минут.")
-        row = c.execute("SELECT id, name, email, pw_hash FROM agencies WHERE email = ?", (email,)).fetchone()
+        row = c.execute(f"SELECT {AGENCY_COLUMNS}, pw_hash FROM agencies WHERE email = ?", (email,)).fetchone()
         if not auth.verify_password(body.password, row["pw_hash"] if row else auth.DUMMY_HASH) or row is None:
             throttle.fail(email)
             raise HTTPException(401, "Неверный e-mail или пароль")
@@ -253,7 +303,7 @@ def create_app(
         with c.tx():
             token = auth.create_session(c, row["id"])
         set_cookie(response, token)
-        return me(row)
+        return me(row, c)
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(response: Response, c: DB, navodka_sid: Annotated[str | None, Cookie()] = None) -> None:
@@ -262,8 +312,51 @@ def create_app(
         response.delete_cookie(COOKIE, path="/")
 
     @app.get("/api/me")
-    def get_me(agency: Agency) -> dict[str, Any]:
-        return me(agency)
+    def get_me(agency: Agency, c: DB) -> dict[str, Any]:
+        return me(agency, c)
+
+    # --- подписка ---
+
+    @app.post("/api/billing/request", status_code=201)
+    def payment_request(body: PaymentRequest, agency: Agency, c: DB) -> dict[str, Any]:
+        """Агентство перевело деньги в Kaspi и просит включить тариф."""
+        if access_of(c, agency).kind == "owner":
+            raise HTTPException(400, "Ваш аккаунт ищет без подписки")
+        try:
+            billing.request_payment(c, agency["id"], body.plan, body.payer, now())
+        except billing.BillingError as e:
+            raise HTTPException(409, str(e)) from None
+        log.warning("Заявка на оплату: агентство %s, тариф %s", agency["id"], body.plan)
+        return me(agency, c)
+
+    def owner_only(c: Conn, agency: Any) -> None:
+        if access_of(c, agency).kind != "owner":
+            raise HTTPException(403, "Только для владельца сервиса")
+
+    @app.get("/api/admin/payments")
+    def admin_payments(agency: Agency, c: DB) -> list[dict[str, Any]]:
+        owner_only(c, agency)
+        rows = c.execute(
+            """SELECT p.id, p.plan, p.amount, p.payer, p.status, p.created_at, p.decided_at,
+                      a.name AS agency, a.email, a.plan AS current_plan, a.current_period_end
+               FROM payments p JOIN agencies a ON a.id = p.agency_id
+               ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.id DESC LIMIT 100"""
+        ).fetchall()
+        return [{**{k: r[k] for k in ("id", "plan", "amount", "payer", "status", "created_at", "decided_at",
+                                      "agency", "email", "current_plan")},
+                 "plan_name": billing.PLANS[r["plan"]].name if r["plan"] in billing.PLANS else r["plan"],
+                 "until": datetime.fromtimestamp(int(r["current_period_end"]), UTC).date().isoformat()
+                 if r["current_period_end"] else None} for r in rows]
+
+    @app.post("/api/admin/payments/{payment_id}")
+    def admin_decide(payment_id: int, body: Decision, agency: Agency, c: DB) -> dict[str, str]:
+        owner_only(c, agency)
+        try:
+            result = billing.decide(c, payment_id, body.approve, now())
+        except billing.BillingError as e:
+            raise HTTPException(409, str(e)) from None
+        log.warning("Оплата %s: %s", payment_id, result)
+        return {"status": result}
 
     # --- поиски ---
 
@@ -295,6 +388,21 @@ def create_app(
                 raise HTTPException(400, "Фрилансеров из Instagram Наводка ищет только под услугу «парсер клиентов».")
             if body.limit > instagram_src.MAX_PROFILES:
                 raise HTTPException(400, f"В Instagram за один поиск — до {instagram_src.MAX_PROFILES} профилей.")
+        place_cap = monthly
+        if paywalled:
+            acc = access_of(c, agency)
+            if acc.kind == "trial":
+                if acc.trial_left <= 0:
+                    raise HTTPException(402, f"Пробные {billing.TRIAL_SEARCHES} поиска закончились. "
+                                             "Оформите подписку, чтобы искать дальше.")
+                if body.limit > billing.TRIAL_MAX_PLACES:
+                    raise HTTPException(400, f"В пробном поиске — до {billing.TRIAL_MAX_PLACES} мест.")
+            elif acc.kind == "paid":
+                place_cap = acc.plan.places
+                needs_reviews = SERVICES[body.service].needs_reviews or segments.is_instagram(body.niche)
+                if needs_reviews and not acc.plan.reviews:
+                    raise HTTPException(402, f"В тарифе «{acc.plan.name}» нет поиска по отзывам и в Instagram. "
+                                             "Он есть в тарифах «Агентство» и «Студия».")
         if _active_ids(c, agency["id"]):
             raise HTTPException(409, "Предыдущий поиск ещё идёт. Дождитесь его результатов.")
         month = datetime.now(UTC).strftime("%Y-%m")
@@ -303,9 +411,9 @@ def create_app(
             "AND substr(created_at, 1, 7) = ?",
             (agency["id"], month),
         ).fetchone()["used"]
-        if not demo and used + body.limit > monthly:
-            left = max(0, monthly - used)
-            raise HTTPException(400, f"Лимит месяца — {monthly} мест, осталось {left}. Уменьшите число мест.")
+        if not demo and used + body.limit > place_cap:
+            left = max(0, place_cap - used)
+            raise HTTPException(400, f"Лимит месяца — {place_cap} мест, осталось {left}. Уменьшите число мест.")
         # общий потолок на весь сайт: регистрация открыта, а платит за Apify владелец сайта
         everyone = c.execute(
             "SELECT COALESCE(SUM(place_limit), 0) AS used FROM searches WHERE status != 'error' AND demo = 0 "
