@@ -652,7 +652,7 @@ input, select, textarea {
 }
 .plan-chip:hover { border-color: var(--teal); color: var(--ink); }
 .plan-chip:focus-visible { outline: none; box-shadow: var(--focus); }
-.plan-chip[data-kind="trial"][data-empty="true"] { border-color: var(--danger); color: var(--danger); }
+.plan-chip[data-empty="true"] { border-color: var(--danger); color: var(--danger); }
 .plan-chip[data-kind="paid"], .plan-chip[data-kind="owner"] { border-color: var(--teal); color: var(--teal-deep); background: var(--teal-wash); }
 
 .pricing {
@@ -675,3 +675,25 @@ input, select, textarea {
 .pricing-foot { color: var(--muted); font-size: 14px; margin: 18px 0 0; line-height: 1.5; }
 .pricing-foot .btn { margin-left: 8px; }
 @media (max-width: 760px) { .tiers { grid-template-columns: 1fr; } }
+
+.pay-step { display: flex; flex-direction: column; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 20px; }
+.pay-amount { font-family: var(--display); font-size: 22px; margin: 0; }
+.pay-steps { margin: 0; padding-left: 20px; line-height: 1.6; color: var(--ink-2); }
+.pay-details { font-weight: 600; color: var(--ink); }
+.pay-link { align-self: flex-start; }
+.pay-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.admin-list { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: auto; }
+.admin-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px; }
+.admin-row.is-pending { border-color: var(--teal); }
+.admin-main p { margin: 0; }
+.admin-who { font-weight: 600; }
+.admin-what { color: var(--ink-2); margin-top: 4px !important; }
+.admin-when { color: var(--muted); font-size: 13px; margin-top: 4px !important; }
+.admin-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.admin-empty { color: var(--muted); }
+.pay-status { font-size: 14px; font-weight: 500; color: var(--muted); }
+.pay-status.is-approved { color: var(--teal-deep); }
+@media (max-width: 760px) { .admin-row { flex-direction: column; align-items: stretch; } }
+
+.pay-step[hidden], .tiers[hidden], .pay-link[hidden] { display: none; }

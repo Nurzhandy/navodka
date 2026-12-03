@@ -1,75 +1,47 @@
-import hashlib
-import hmac
-import json
-import time
+from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from tests.test_web import make_client, register, search
 from web import billing
 
-SECRET = "whsec_test_secret"
+OWNER = "boss@example.com"
 
 
-class FakeStripe(billing.StripeBilling):
-    """Настоящая проверка подписи вебхука, но без обращений к Stripe."""
-
-    def __init__(self):
-        super().__init__("sk_test_fake", SECRET)
-        self.checkouts = []
-
-    def checkout_url(self, agency, plan, base_url):
-        self.checkouts.append((agency["email"], plan.key, base_url))
-        return "https://checkout.stripe.com/c/pay/test"
-
-    sessions = {}
-
-    def session(self, session_id):
-        if session_id not in self.sessions:
-            raise billing.BillingError("No such checkout.session")
-        return self.sessions[session_id]
-
-    def portal_url(self, customer_id, base_url):
-        return f"https://billing.stripe.com/p/session/{customer_id}"
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("NAVODKA_OWNER_EMAILS", f" {OWNER.upper()} , other@example.com")
+    monkeypatch.setenv("NAVODKA_KASPI_DETAILS", "Kaspi Gold +7 700 000 00 00, Тест Т.")
+    monkeypatch.setenv("NAVODKA_KASPI_URL", "https://pay.kaspi.kz/pay/test")
 
 
-def signed(payload: dict) -> tuple[bytes, str]:
-    body = json.dumps(payload).encode()
-    t = int(time.time())
-    sig = hmac.new(SECRET.encode(), f"{t}.".encode() + body, hashlib.sha256).hexdigest()
-    return body, f"t={t},v1={sig}"
+def two_accounts(tmp_path):
+    """Агентство и владелец — два клиента на одном сайте."""
+    agency = make_client(tmp_path, paywall=True)
+    register(agency)
+    owner = make_client(tmp_path, paywall=True)
+    owner.post("/api/auth/register", json={"agency": "Наводка", "email": OWNER, "password": "очень-надёжный"})
+    return agency, owner
 
 
-def webhook(client, payload):
-    body, sig = signed(payload)
-    return client.post("/api/stripe/webhook", content=body,
-                       headers={"stripe-signature": sig, "content-type": "application/json"})
+def approve_last(owner, approve=True):
+    pending = [p for p in owner.get("/api/admin/payments").json() if p["status"] == "pending"]
+    return owner.post(f"/api/admin/payments/{pending[0]['id']}", json={"approve": approve})
 
 
-def paid_client(tmp_path, plan="agency", **kw):
-    fake = FakeStripe()
-    c = make_client(tmp_path, paywall=True, stripe=fake, **kw)
-    register(c)
-    agency_id = 1
-    r = webhook(c, {"type": "checkout.session.completed", "data": {"object": {
-        "mode": "subscription", "client_reference_id": str(agency_id), "customer": "cus_1",
-        "subscription": "sub_1", "metadata": {"plan": plan}}}})
-    assert r.status_code == 200, r.text
-    return c, fake
-
-
-def test_trial_gives_three_searches(tmp_path):
+def test_trial_gives_three_searches(tmp_path, env):
     c = make_client(tmp_path, paywall=True)
     register(c)
-    me = c.get("/api/me").json()["billing"]
-    assert me["kind"] == "trial" and me["trial_left"] == 3 and me["paywall"] is True
+    b = c.get("/api/me").json()["billing"]
+    assert b["kind"] == "trial" and b["trial_left"] == 3 and b["kaspi"]["details"].startswith("Kaspi Gold")
     assert search(c, limit=100).status_code == 400  # в пробном — до 50 мест
     for _ in range(3):
         assert search(c, limit=50).status_code == 202
-    assert c.get("/api/me").json()["billing"]["trial_left"] == 0
     r = search(c, limit=50)
     assert r.status_code == 402 and "подписку" in r.json()["detail"]
 
 
-def test_failed_search_does_not_spend_trial(tmp_path):
+def test_failed_search_does_not_spend_trial(tmp_path, env):
     from tests.test_web import FakePlaces
 
     c = make_client(tmp_path, paywall=True, places=FakePlaces(error=RuntimeError("Apify упал")))
@@ -78,94 +50,94 @@ def test_failed_search_does_not_spend_trial(tmp_path):
     assert c.get("/api/me").json()["billing"]["trial_left"] == 3
 
 
-def test_owner_searches_without_subscription(tmp_path, monkeypatch):
-    monkeypatch.setenv("NAVODKA_OWNER_EMAILS", "Boss@Example.com, other@example.com")
-    c = make_client(tmp_path, paywall=True)
-    c.post("/api/auth/register", json={"agency": "Своё", "email": "boss@example.com", "password": "очень-надёжный"})
-    assert c.get("/api/me").json()["billing"]["kind"] == "owner"
+def test_owner_searches_without_subscription(tmp_path, env):
+    _, owner = two_accounts(tmp_path)
+    b = owner.get("/api/me").json()["billing"]
+    assert b["kind"] == "owner" and b["admin"] is True
     for _ in range(5):
-        assert search(c, limit=200).status_code == 202
+        assert search(owner, limit=200).status_code == 202
 
 
-def test_checkout_and_webhook_turn_on_plan(tmp_path):
-    c, fake = paid_client(tmp_path, plan="agency")
-    me = c.get("/api/me").json()["billing"]
-    assert me["kind"] == "paid" and me["plan"] == "agency" and me["plan_name"] == "Агентство"
-    for _ in range(5):  # без пробного лимита
-        assert search(c, limit=200).status_code == 202
-    assert c.post("/api/billing/checkout", json={"plan": "studio"}).status_code == 409  # вторая подписка — нет
-    assert c.post("/api/billing/checkout", json={"plan": "gold"}).status_code == 422
-    assert c.post("/api/billing/portal").json()["url"].endswith("cus_1")
+def test_kaspi_request_then_owner_approves(tmp_path, env):
+    agency, owner = two_accounts(tmp_path)
+    r = agency.post("/api/billing/request", json={"plan": "agency", "payer": "  Айгерим   С. "})
+    assert r.status_code == 201
+    pending = r.json()["billing"]["pending"]
+    assert pending["plan"] == "agency" and pending["amount"] == 20000
+    assert agency.post("/api/billing/request", json={"plan": "studio", "payer": "Айгерим"}).status_code == 409
+
+    rows = owner.get("/api/admin/payments").json()
+    assert rows[0]["payer"] == "Айгерим С." and rows[0]["email"] == "a@agency.kz" and rows[0]["status"] == "pending"
+    assert approve_last(owner).json() == {"status": "approved"}
+    assert owner.post(f"/api/admin/payments/{rows[0]['id']}", json={"approve": True}).status_code == 409
+
+    b = agency.get("/api/me").json()["billing"]
+    assert b["kind"] == "paid" and b["plan_name"] == "Агентство" and b["pending"] is None
+    assert 29 <= b["days_left"] <= 30 and b["renew_soon"] is False
+    for _ in range(5):
+        assert search(agency, limit=200).status_code == 202
 
 
-def test_trial_agency_opens_checkout(tmp_path):
-    fake = FakeStripe()
-    c = make_client(tmp_path, paywall=True, stripe=fake)
-    register(c)
-    assert c.post("/api/billing/checkout", json={"plan": "studio"}).json()["url"].startswith("https://checkout")
-    assert fake.checkouts[-1][:2] == ("a@agency.kz", "studio")
+def test_renewal_extends_from_current_end(tmp_path, env):
+    agency, owner = two_accounts(tmp_path)
+    agency.post("/api/billing/request", json={"plan": "agency", "payer": "Айгерим"})
+    approve_last(owner)
+    first = agency.get("/api/me").json()["billing"]["until"]
+    agency.post("/api/billing/request", json={"plan": "agency", "payer": "Айгерим"})
+    approve_last(owner)
+    second = agency.get("/api/me").json()["billing"]["until"]
+    gap = datetime.fromisoformat(second) - datetime.fromisoformat(first)
+    assert gap == timedelta(days=30)
 
 
-def test_start_plan_has_no_review_services(tmp_path):
-    c, _ = paid_client(tmp_path, plan="start", reviews=None)
-    r = search(c, service="chatbot", limit=50)
-    assert r.status_code in (400, 402)  # без источника отзывов — 400 раньше тарифа; с ним — 402
-    r = search(c, niche="фрилансеры в Instagram", service="leadparser", limit=50)
-    assert r.status_code == 400  # Instagram в тестах не подключён
-    assert search(c, service="site", limit=200).status_code == 202
+def test_rejected_request_changes_nothing(tmp_path, env):
+    agency, owner = two_accounts(tmp_path)
+    agency.post("/api/billing/request", json={"plan": "studio", "payer": "Кто-то"})
+    assert approve_last(owner, approve=False).json() == {"status": "rejected"}
+    b = agency.get("/api/me").json()["billing"]
+    assert b["kind"] == "trial" and b["pending"] is None
 
 
-def test_start_plan_blocks_reviews_when_source_exists(tmp_path):
+def test_only_owner_sees_admin(tmp_path, env):
+    agency, _ = two_accounts(tmp_path)
+    assert agency.get("/api/admin/payments").status_code == 403
+    assert agency.post("/api/admin/payments/1", json={"approve": True}).status_code == 403
+    assert agency.get("/api/me").json()["billing"]["admin"] is False
+
+
+def test_bad_requests(tmp_path, env):
+    agency, owner = two_accounts(tmp_path)
+    assert agency.post("/api/billing/request", json={"plan": "gold", "payer": "Айгерим"}).status_code == 422
+    assert agency.post("/api/billing/request", json={"plan": "agency", "payer": " "}).status_code == 422
+    assert owner.post("/api/billing/request", json={"plan": "agency", "payer": "Я"}).status_code in (400, 422)
+    assert owner.post("/api/admin/payments/999", json={"approve": True}).status_code == 409
+
+
+def test_expired_plan_falls_back_to_trial():
+    now = datetime.now(UTC)
+    agency = {"email": "a@b.kz", "plan": "agency", "current_period_end": int((now - timedelta(days=1)).timestamp())}
+    acc = billing.access(agency, searches_used=3, owners=set())
+    assert acc.kind == "trial" and acc.trial_left == 0
+    soon = {**agency, "current_period_end": int((now + timedelta(days=2)).timestamp())}
+    payload = billing.access(soon, 0, set()).payload()
+    assert payload["kind"] == "paid" and payload["renew_soon"] is True
+
+
+def test_start_plan_has_no_review_services(tmp_path, env):
     from tests.test_web import FakeReviews
 
-    c, _ = paid_client(tmp_path, plan="start", reviews=FakeReviews())
-    r = search(c, service="chatbot", limit=50)
+    agency = make_client(tmp_path, paywall=True, reviews=FakeReviews())
+    register(agency)
+    owner = make_client(tmp_path, paywall=True)
+    owner.post("/api/auth/register", json={"agency": "Наводка", "email": OWNER, "password": "очень-надёжный"})
+    agency.post("/api/billing/request", json={"plan": "start", "payer": "Айгерим"})
+    approve_last(owner)
+    r = search(agency, service="chatbot", limit=50)
     assert r.status_code == 402 and "«Старт»" in r.json()["detail"]
-
-
-def test_plan_monthly_places(tmp_path):
-    c, _ = paid_client(tmp_path, plan="start")
     for _ in range(5):
-        assert search(c, limit=200).status_code == 202
-    r = search(c, limit=200)
+        assert search(agency, limit=200).status_code == 202
+    r = search(agency, limit=200)
     assert r.status_code == 400 and "1000" in r.json()["detail"]
-
-
-def test_canceled_subscription_falls_back_to_trial(tmp_path):
-    c, _ = paid_client(tmp_path)
-    for _ in range(3):
-        search(c, limit=50)
-    webhook(c, {"type": "customer.subscription.deleted", "data": {"object": {
-        "id": "sub_1", "customer": "cus_1", "status": "canceled", "metadata": {"agency_id": "1", "plan": "agency"}}}})
-    me = c.get("/api/me").json()["billing"]
-    assert me["kind"] == "trial" and me["trial_left"] == 0
-    assert search(c, limit=50).status_code == 402
-
-
-def test_subscription_update_tracks_status_and_period(tmp_path):
-    c, _ = paid_client(tmp_path)
-    webhook(c, {"type": "customer.subscription.updated", "data": {"object": {
-        "id": "sub_1", "customer": "cus_1", "status": "past_due", "metadata": {},
-        "items": {"data": [{"current_period_end": 1800000000}]}}}})
-    assert c.get("/api/me").json()["billing"]["status"] == "past_due"
-    assert search(c, limit=50).status_code == 202  # пробные ещё есть
-    webhook(c, {"type": "customer.subscription.updated", "data": {"object": {
-        "id": "sub_1", "customer": "cus_1", "status": "active", "metadata": {}}}})
-    assert c.get("/api/me").json()["billing"]["kind"] == "paid"
-
-
-def test_webhook_rejects_bad_signature(tmp_path):
-    c = make_client(tmp_path, paywall=True, stripe=FakeStripe())
-    body = json.dumps({"type": "checkout.session.completed"}).encode()
-    r = c.post("/api/stripe/webhook", content=body, headers={"stripe-signature": "t=1,v1=deadbeef"})
-    assert r.status_code == 400
-
-
-def test_no_stripe_configured(tmp_path):
-    c = make_client(tmp_path, paywall=True, stripe=None)
-    register(c)
-    assert c.post("/api/billing/checkout", json={"plan": "agency"}).status_code == 503
-    assert c.get("/api/me").json()["billing"]["payments"] is False
 
 
 def test_paywall_off_by_default_in_tests(tmp_path):
@@ -173,27 +145,3 @@ def test_paywall_off_by_default_in_tests(tmp_path):
     register(client)
     for _ in range(5):
         assert search(client, limit=50).status_code == 202
-
-
-def test_return_from_checkout_turns_on_plan_without_webhook(tmp_path):
-    fake = FakeStripe()
-    fake.sessions = {
-        "cs_test_ok": {"id": "cs_test_ok", "client_reference_id": "1", "mode": "subscription", "status": "complete",
-                       "customer": "cus_9", "metadata": {"plan": "studio"},
-                       "subscription": {"id": "sub_9", "status": "active",
-                                        "items": {"data": [{"current_period_end": 1800000000}]}}},
-        "cs_test_open": {"id": "cs_test_open", "client_reference_id": "1", "mode": "subscription", "status": "open",
-                         "metadata": {"plan": "studio"}},
-        "cs_test_other": {"id": "cs_test_other", "client_reference_id": "2", "mode": "subscription",
-                          "status": "complete", "metadata": {"plan": "studio"}},
-    }
-    c = make_client(tmp_path, paywall=True, stripe=fake)
-    register(c)
-    assert c.post("/api/billing/confirm", json={"session_id": "cs_test_open"}).status_code == 400
-    r = c.post("/api/billing/confirm", json={"session_id": "cs_test_other"})
-    assert r.status_code == 400 and "не от вашего" in r.json()["detail"]
-    assert c.post("/api/billing/confirm", json={"session_id": "cs_test_missing"}).status_code == 400
-    assert c.post("/api/billing/confirm", json={"session_id": "not-a-session"}).status_code == 422
-    me = c.post("/api/billing/confirm", json={"session_id": "cs_test_ok"}).json()["billing"]
-    assert me["kind"] == "paid" and me["plan"] == "studio"
-    assert c.post("/api/billing/portal").json()["url"].endswith("cus_9")

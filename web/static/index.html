@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Наводка — клиенты для агентства</title>
-  <meta name="description" content="Находит в 2ГИС бизнесы без сайта или с плохим сайтом и собирает их в CRM агентства.">
+  <meta name="description" content="Находит в 2ГИС бизнесы, которым нужна услуга агентства, и собирает их в CRM.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -215,7 +215,36 @@
     </div>
     <p class="pricing-lead" id="pricing-lead"></p>
     <div class="tiers" id="tiers"></div>
+    <form class="pay-step" id="pay-step" hidden novalidate>
+      <p class="pay-amount" id="pay-amount"></p>
+      <ol class="pay-steps">
+        <li>Переведите сумму в Kaspi: <span class="pay-details" id="pay-details"></span></li>
+        <li>Напишите, как вы подписаны в Kaspi, — по этому имени мы найдём перевод.</li>
+      </ol>
+      <a class="btn btn-quiet pay-link" id="pay-link" target="_blank" rel="noopener noreferrer" hidden>Открыть оплату в Kaspi</a>
+      <label class="field">
+        <span>Отправитель в Kaspi</span>
+        <input id="pay-payer" maxlength="80" autocomplete="name" placeholder="Айгерим С.">
+      </label>
+      <p class="form-error" id="pay-error" role="alert"></p>
+      <div class="pay-buttons">
+        <button class="btn btn-primary" type="submit" id="pay-send">Я оплатил</button>
+        <button class="btn btn-quiet" type="button" id="pay-back">Назад к тарифам</button>
+      </div>
+    </form>
     <p class="pricing-foot" id="pricing-foot"></p>
+  </dialog>
+
+  <!-- Заявки на оплату: только владелец -->
+  <dialog class="pricing admin" id="admin" aria-labelledby="admin-title">
+    <div class="pricing-head">
+      <h2 id="admin-title">Заявки на оплату</h2>
+      <button class="icon-btn" type="button" id="admin-close" aria-label="Закрыть заявки">
+        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <p class="pricing-lead">Сверьте отправителя и сумму с переводами в Kaspi. «Включить» даёт тариф на 30 дней или продлевает текущий.</p>
+    <div class="admin-list" id="admin-list"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

@@ -78,8 +78,9 @@ class Login(BaseModel):
     password: str = Field(max_length=128)
 
 
-class Checkout(BaseModel):
+class PaymentRequest(BaseModel):
     plan: str
+    payer: str = Field(min_length=2, max_length=80)
 
     @field_validator("plan")
     @classmethod
@@ -88,9 +89,17 @@ class Checkout(BaseModel):
             raise ValueError("Неизвестный тариф")
         return v
 
+    @field_validator("payer")
+    @classmethod
+    def clean_payer(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Укажите, как вы подписаны в Kaspi")
+        return v
 
-class Confirm(BaseModel):
-    session_id: str = Field(min_length=10, max_length=255, pattern=r"^cs_[A-Za-z0-9_]+$")
+
+class Decision(BaseModel):
+    approve: bool
 
 
 class NewSearch(BaseModel):
@@ -154,7 +163,6 @@ def create_app(
     places: PlacesSource | None = None,
     reviews: ReviewsSource | None | bool = True,
     instagram: PlacesSource | None = None,
-    stripe: billing.StripeBilling | None | bool = True,
     paywall: bool | None = None,
     audit: Fetch | None | bool = True,
     monthly_places: int | None = None,
@@ -187,7 +195,7 @@ def create_app(
     site_monthly = int(os.getenv("NAVODKA_SITE_MONTHLY_PLACES", "20000"))
     secure = cookie_secure if cookie_secure is not None else os.getenv("NAVODKA_SECURE_COOKIE") == "1"
     throttle = auth.LoginThrottle()
-    payments = billing.from_env() if stripe is True else (stripe or None)
+    kaspi = billing.kaspi()
     # без оплаты в демо-режиме: там поиск ничего не стоит
     paywalled = (os.getenv("NAVODKA_PAYWALL", "1") == "1") if paywall is None else paywall
     paywalled = paywalled and not demo
@@ -233,8 +241,7 @@ def create_app(
             COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=secure, path="/"
         )
 
-    AGENCY_COLUMNS = ("id, name, email, plan, subscription_status, stripe_customer_id, stripe_subscription_id, "
-                      "current_period_end")
+    AGENCY_COLUMNS = "id, name, email, plan, subscription_status, current_period_end"
 
     def searches_used(c: Conn, agency_id: int) -> int:
         return c.execute(
@@ -245,10 +252,14 @@ def create_app(
         return billing.access(agency, searches_used(c, agency["id"]), owners)
 
     def me(agency: Any, c: Conn) -> dict[str, Any]:
+        acc = access_of(c, agency)
+        pending = billing.pending_request(c, agency["id"])
         return {
             "agency": agency["name"], "email": agency["email"], "demo": demo, "reviews": ctx.reviews is not None,
-            "billing": {**access_of(c, agency).payload(), "paywall": paywalled, "payments": payments is not None,
-                        "plans": billing.plans_payload()},
+            "billing": {**acc.payload(), "paywall": paywalled, "kaspi": kaspi, "plans": billing.plans_payload(),
+                        "pending": {"plan": pending["plan"], "amount": pending["amount"],
+                                    "created_at": pending["created_at"]} if pending else None,
+                        "admin": acc.kind == "owner"},
             "max_limit": max_limit, "statuses": STATUS_LABELS,
             "services": [{"key": sv.key, "sell": sv.sell, "short": sv.short,
                           "available": ctx.reviews is not None or not sv.needs_reviews} for sv in SERVICES.values()],
@@ -297,56 +308,46 @@ def create_app(
 
     # --- подписка ---
 
-    def base_url(request: Request) -> str:
-        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or "localhost"
-        proto = request.headers.get("x-forwarded-proto") or request.url.scheme
-        return f"{proto}://{host}"
-
-    @app.post("/api/billing/checkout")
-    def checkout(body: Checkout, request: Request, agency: Agency) -> dict[str, str]:
-        if payments is None:
-            raise HTTPException(503, "Оплата пока не подключена. Напишите нам — включим доступ вручную.")
-        if agency["plan"] in billing.PLANS and agency["subscription_status"] in billing.ACTIVE_STATUSES:
-            raise HTTPException(409, "Подписка уже оформлена. Сменить тариф или отменить — в «Управлять подпиской».")
+    @app.post("/api/billing/request", status_code=201)
+    def payment_request(body: PaymentRequest, agency: Agency, c: DB) -> dict[str, Any]:
+        """Агентство перевело деньги в Kaspi и просит включить тариф."""
+        if access_of(c, agency).kind == "owner":
+            raise HTTPException(400, "Ваш аккаунт ищет без подписки")
         try:
-            return {"url": payments.checkout_url(agency, billing.PLANS[body.plan], base_url(request))}
+            billing.request_payment(c, agency["id"], body.plan, body.payer, now())
         except billing.BillingError as e:
-            raise HTTPException(502, f"Stripe не открыл оплату: {e}") from None
+            raise HTTPException(409, str(e)) from None
+        log.warning("Заявка на оплату: агентство %s, тариф %s", agency["id"], body.plan)
+        return me(agency, c)
 
-    @app.post("/api/billing/confirm")
-    def confirm(body: Confirm, agency: Agency, c: DB) -> dict[str, Any]:
-        if payments is None:
-            raise HTTPException(503, "Оплата не подключена")
-        try:
-            result = billing.confirm_session(c, agency["id"], payments.session(body.session_id))
-        except billing.BillingError as e:
-            raise HTTPException(400, str(e)) from None
-        log.warning("Stripe %s", result)
-        row = c.execute(f"SELECT {AGENCY_COLUMNS} FROM agencies WHERE id = ?", (agency["id"],)).fetchone()
-        return me(row, c)
+    def owner_only(c: Conn, agency: Any) -> None:
+        if access_of(c, agency).kind != "owner":
+            raise HTTPException(403, "Только для владельца сервиса")
 
-    @app.post("/api/billing/portal")
-    def portal(request: Request, agency: Agency) -> dict[str, str]:
-        if payments is None or not agency["stripe_customer_id"]:
-            raise HTTPException(400, "Подписки ещё нет")
-        try:
-            return {"url": payments.portal_url(agency["stripe_customer_id"], base_url(request))}
-        except billing.BillingError as e:
-            raise HTTPException(502, f"Stripe не открыл кабинет подписки: {e}") from None
+    @app.get("/api/admin/payments")
+    def admin_payments(agency: Agency, c: DB) -> list[dict[str, Any]]:
+        owner_only(c, agency)
+        rows = c.execute(
+            """SELECT p.id, p.plan, p.amount, p.payer, p.status, p.created_at, p.decided_at,
+                      a.name AS agency, a.email, a.plan AS current_plan, a.current_period_end
+               FROM payments p JOIN agencies a ON a.id = p.agency_id
+               ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.id DESC LIMIT 100"""
+        ).fetchall()
+        return [{**{k: r[k] for k in ("id", "plan", "amount", "payer", "status", "created_at", "decided_at",
+                                      "agency", "email", "current_plan")},
+                 "plan_name": billing.PLANS[r["plan"]].name if r["plan"] in billing.PLANS else r["plan"],
+                 "until": datetime.fromtimestamp(int(r["current_period_end"]), UTC).date().isoformat()
+                 if r["current_period_end"] else None} for r in rows]
 
-    @app.post("/api/stripe/webhook")
-    async def stripe_webhook(request: Request) -> dict[str, str]:
-        if payments is None:
-            raise HTTPException(503, "Оплата не подключена")
+    @app.post("/api/admin/payments/{payment_id}")
+    def admin_decide(payment_id: int, body: Decision, agency: Agency, c: DB) -> dict[str, str]:
+        owner_only(c, agency)
         try:
-            event = payments.event(await request.body(), request.headers.get("stripe-signature"))
+            result = billing.decide(c, payment_id, body.approve, now())
         except billing.BillingError as e:
-            log.warning("Stripe webhook отклонён: %s", e)  # видно в логах Vercel
-            raise HTTPException(400, str(e)) from None
-        with db.session() as c:
-            result = billing.apply_event(c, event)
-        log.warning("Stripe %s: %s", event.get("type"), result)
-        return {"ok": result}
+            raise HTTPException(409, str(e)) from None
+        log.warning("Оплата %s: %s", payment_id, result)
+        return {"status": result}
 
     # --- поиски ---
 

@@ -44,6 +44,16 @@ CREATE TABLE IF NOT EXISTS searches (
     created_at TEXT NOT NULL,
     finished_at TEXT
 );
+CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY,
+    agency_id INTEGER NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL,
+    amount INTEGER NOT NULL,         -- ₸
+    payer TEXT NOT NULL,             -- как отправитель подписан в Kaspi
+    status TEXT NOT NULL,            -- pending | approved | rejected
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
 CREATE TABLE IF NOT EXISTS leads (
     id INTEGER PRIMARY KEY,
     agency_id INTEGER NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
@@ -95,8 +105,6 @@ COLUMNS = (
     ("leads", "service", "TEXT NOT NULL DEFAULT 'site'"),
     ("agencies", "plan", "TEXT"),
     ("agencies", "subscription_status", "TEXT"),
-    ("agencies", "stripe_customer_id", "TEXT"),
-    ("agencies", "stripe_subscription_id", "TEXT"),
     ("agencies", "current_period_end", "INTEGER"),
 )
 
