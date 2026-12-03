@@ -11,11 +11,13 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 
 from leadgen.config import Rules
 from leadgen.models import Lead
 from leadgen.reviews import PAIN_KINDS, ReviewInsight, _plural, quotes_payload
 from leadgen.score import _by_threshold
+from leadgen.segments import is_digital
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ SERVICES: dict[str, Service] = {s.key: s for s in (
     Service("smm", "ведение Instagram", "Instagram", needs_reviews=False),
     Service("aivideo", "AI-видео для соцсетей", "AI-видео", needs_reviews=False),
     Service("aiads", "AI-видео для таргета", "AI-таргет", needs_reviews=False),
+    Service("leadparser", "парсер клиентов", "Парсер", needs_reviews=False),
 )}
 VIDEO_CHANNELS = ("tiktok", "youtube")
 DEFAULT = "site"
@@ -97,7 +100,34 @@ def _has_video(lead: Lead) -> bool:
     return video_links or any(k in lead.socials for k in VIDEO_CHANNELS)
 
 
-def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rules) -> Verdict | None:
+def _leadparser(lead: Lead, rules: Rules, today: date | None) -> Verdict | None:
+    """Парсер клиентов нужен тем, кто сам продаёт услуги бизнесу, и сильнее всего — тем, у кого клиентов мало."""
+    if not is_digital(lead.name, lead.category):
+        return None
+    parts, evidence = [], 0
+    if lead.reviews < 10:
+        parts.append(f"мало отзывов в 2ГИС ({lead.reviews}) — клиентов пока немного" if lead.reviews
+                     else "нет отзывов в 2ГИС — клиентов пока немного")
+        evidence += 20
+    elif lead.reviews < 30:
+        parts.append(f"{lead.reviews} отзывов в 2ГИС — клиентская база небольшая")
+        evidence += 10
+    if lead.advertised:
+        parts.append("платят за рекламу в 2ГИС — ищут клиентов")
+        evidence += 15
+    year = int(lead.created[:4]) if lead.created[:4].isdigit() else None
+    if year and today and today.year - year <= 1:
+        parts.append(f"в 2ГИС с {year} года — молодая компания")
+        evidence += 10
+    if not parts:
+        parts.append("продают услуги бизнесу")
+    contact = rules.contact_points["whatsapp"] if lead.whatsapp else rules.contact_points["phone"] if lead.phones else 0
+    reason = "; ".join(parts)
+    return Verdict(reason[0].upper() + reason[1:], min(100, 40 + contact + evidence), [])
+
+
+def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rules,
+             today: date | None = None) -> Verdict | None:
     """Лид ли этот бизнес для услуги агентства. None — нет признаков, что услуга ему нужна."""
     if service == "smm":
         if lead.instagram or "instagram" in lead.socials:
@@ -126,6 +156,9 @@ def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rul
             reason += ". Видео-каналов нет — креативов для таргета, скорее всего, тоже"
         offer = bool(_OFFER.search(promo.lower()))
         return Verdict(reason, _card_score(lead, rules, 15 + (0 if has_video else 15) + (10 if offer else 0)), [])
+
+    if service == "leadparser":
+        return _leadparser(lead, rules, today)
 
     if insight is None:  # остальным услугам нужны отзывы
         return None

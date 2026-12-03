@@ -33,6 +33,7 @@ class Lead:
     branches: int | None = None  # chainBranchCount: сколько филиалов у организации
     advertised: bool = False  # isAdvertised: платит за рекламу в 2ГИС
     promo: str = ""  # promoText: рекламный текст карточки
+    created: str = ""  # createdAt: когда карточка появилась в 2ГИС, «2025-09-01»
 
 
 def host_of(url: str) -> str | None:
@@ -146,4 +147,5 @@ def normalize(raw: dict[str, Any]) -> Lead | None:
         branches=_int(raw.get("chainBranchCount")) or None,
         advertised=raw.get("isAdvertised") is True,
         promo=_str(raw.get("promoText")),
+        created=_str(raw.get("createdAt"))[:10],
     )

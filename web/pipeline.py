@@ -326,7 +326,7 @@ def _finish_service(
     rows, per_row = [], {}
     for lead in leads:
         insight = insights.get(lead.place_id) or (ReviewInsight() if lead.place_id in review_ids else None)
-        verdict = evaluate(service, lead, insight, rules)
+        verdict = evaluate(service, lead, insight, rules, date.today())
         if verdict is None:
             continue
         q = Qualification(True, service, verdict.reason)

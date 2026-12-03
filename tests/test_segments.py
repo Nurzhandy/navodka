@@ -37,6 +37,23 @@ def test_agencies_and_clothing_filters():
     assert not segments.allowed("бренды одежды", place("Профи", "Спецодежда"))
 
 
+def test_digital_segment_needs_a_digital_rubric():
+    niche = "digital-агентства и фрилансеры"
+    keep = [place("Cosmoweb, веб-студия", "Разработка и продвижение сайтов"),
+            place("Offer Media, SMM агентство", "Реклама в интернете"),
+            place("Lead Monster, маркетинговое агентство", "Маркетинговые исследования"),
+            place("Sembi Production", "Видеосъёмка"),
+            place("Play Agency, маркетинговое агентство и фотостудия", "Рекламные агентства полного цикла"),
+            place("Kazmarket, рекламная компания", "Реклама в СМИ")]
+    drop = [place("OK print", "Полиграфия"), place("Tech4You", "Ремонт компьютеров"),
+            place("Институт маркетинговых и социологических исследований", "Маркетинговые исследования"),
+            place("Quantum STEM School", "Школы"), place("Центр Оценки", "Оценка собственности"),
+            place("Этажи", "Агентства недвижимости"), place("Content Kitchen, фотостудия", "Фотостудии"),
+            place("Damu Komek", "Маркетинговые исследования"),
+            place("Data Hunters Research, компания", "Маркетинговые исследования")]
+    assert segments.keep(niche, keep + drop) == keep
+
+
 def test_mixed_segment_uses_filter_of_the_matching_query():
     niche = "агентства, бренды одежды и школы"
     # «школа» в названии бренда не мешает, если место пришло по запросу про одежду

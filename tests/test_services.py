@@ -19,7 +19,7 @@ BUSY = dict(reviews=250, rating=4.8, whatsapp="https://wa.me/77010000000", urls=
 
 
 def test_five_services():
-    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm", "aivideo", "aiads"]
+    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm", "aivideo", "aiads", "leadparser"]
     assert SERVICES["chatbot"].sell == "чат-бота для WhatsApp"
 
 
@@ -95,6 +95,25 @@ def test_ad_fields_from_2gis_card():
     card = normalize({"placeId": "1", "name": "Тур", "isAdvertised": True, "promoText": "Горящие туры"})
     assert card.advertised and card.promo == "Горящие туры"
     assert not normalize({"placeId": "2", "name": "Тур", "isAdvertised": "false"}).advertised
+
+
+def test_leadparser_targets_hungry_digital_agencies():
+    from datetime import date
+    today = date(2026, 12, 3)
+    wa = "https://wa.me/77010000000"
+    hungry = evaluate("leadparser", lead(name="Offer Media, SMM агентство", category="Реклама в интернете",
+                                         reviews=1, whatsapp=wa, advertised=True, created="2025-09-01"),
+                      None, RULES, today)
+    assert hungry.reason == ("Мало отзывов в 2ГИС (1) — клиентов пока немного; платят за рекламу в 2ГИС — ищут "
+                             "клиентов; в 2ГИС с 2025 года — молодая компания")
+    assert hungry.score == 40 + 15 + 20 + 15 + 10
+    busy = evaluate("leadparser", lead(name="MOTIVE.kz", category="Разработка и продвижение сайтов", reviews=897),
+                    None, RULES, today)
+    assert busy.reason == "Продают услуги бизнесу" and busy.score == 40
+    assert busy.score < hungry.score
+    for name, category in (("Этажи", "Агентства недвижимости"), ("Fun&Sun, туристическое агентство", "Турагентства"),
+                           ("OK print", "Полиграфия"), ("Клиника", "Стоматология")):
+        assert evaluate("leadparser", lead(name=name, category=category), None, RULES, today) is None
 
 
 def test_chain_and_review_candidates():

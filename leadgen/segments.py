@@ -18,6 +18,7 @@ class Segment:
     label: str
     queries: tuple[str, ...]
     exclude: str  # регулярка по названию и рубрикам: такие места не лиды
+    include: str = ""  # если задана — место должно ей соответствовать (поиск 2ГИС по таким запросам шумный)
 
 
 _STATE = r"\bкгу\b|\bгу\b|\bгкп\b|\bгккп\b|\bргп\b|государствен|акимат"
@@ -43,13 +44,28 @@ SCHOOLS = Segment(
     # «учебные центры» салонов красоты и курсы охраны труда — не то
     r"|ногт|маникюр|барбер|парикмахер|косметик|студия красоты|охран|рабочим профессиям|спортивн\w* секци",
 )
+# Кто продаёт услуги малому бизнесу и кому нужны клиенты: веб-студии, SMM, маркетинг, таргет, видео.
+# Фрилансеров в 2ГИС мало — они попадают сюда, когда зарегистрированы как ИП или частный специалист.
+DIGITAL_RUBRICS = (
+    r"разработка и продвижение сайтов|реклама в интернете|реклама в сми|рекламн\w* (агентств|компани)|маркетинг|"
+    r"автоматизация бизнес|разработка мобильных|программное обеспечение|pr и связи|дизайн рекламы|"
+    r"видеосъемк|видеопродакшн|smm|digital|веб-студи|web|таргет|агентств|media|медиа"
+)
+DIGITAL = Segment(
+    "digital-агентства и фрилансеры",
+    ("разработка сайтов", "веб-студия", "SMM агентство", "маркетинговое агентство", "таргетолог"),
+    _STATE + r"|полиграф|печат|оценк\w* собственн|картограф|2гис|исследовательск|институт|социологич|"
+    r"ремонт компьютер|бухгалтер|школ|детск\w* сад|research|социальн|damu|"
+    r"недвижим|туристич|турагент|кадров|рекрут|страхов|брачн|ритуал",  # «агентства», которые бизнесу не продают
+    include=DIGITAL_RUBRICS,
+)
 ALL = Segment(
     "агентства, бренды одежды и школы",
     AGENCIES.queries + CLOTHING.queries + SCHOOLS.queries,
     "",  # фильтр — у того сегмента, по чьему запросу место найдено, см. allowed()
 )
 
-SEGMENTS: dict[str, Segment] = {s.label: s for s in (AGENCIES, CLOTHING, SCHOOLS, ALL)}
+SEGMENTS: dict[str, Segment] = {s.label: s for s in (AGENCIES, CLOTHING, SCHOOLS, ALL, DIGITAL)}
 _PARTS = {ALL.label: (AGENCIES, CLOTHING, SCHOOLS)}
 
 
@@ -76,7 +92,9 @@ def _text(raw: dict[str, Any]) -> str:
 
 
 def _segment_ok(segment: Segment, text: str) -> bool:
-    return not re.search(segment.exclude, text)
+    if segment.include and not re.search(segment.include, text):
+        return False
+    return not (segment.exclude and re.search(segment.exclude, text))
 
 
 def allowed(niche: str, raw: dict[str, Any]) -> bool:
@@ -91,6 +109,11 @@ def allowed(niche: str, raw: dict[str, Any]) -> bool:
     query = str(raw.get("searchQuery") or raw.get("query") or "").lower()
     own = [p for p in parts if query in p.queries]
     return any(_segment_ok(p, text) for p in own) if own else all(_segment_ok(p, text) for p in parts)
+
+
+def is_digital(name: str, category: str) -> bool:
+    """Продаёт ли место маркетинговые и IT-услуги бизнесу — то есть может ли купить парсер клиентов."""
+    return _segment_ok(DIGITAL, f"{name} {category}".lower().replace("ё", "е"))
 
 
 def keep(niche: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
