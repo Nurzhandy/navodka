@@ -302,6 +302,8 @@ def create_app(
     def checkout(body: Checkout, request: Request, agency: Agency) -> dict[str, str]:
         if payments is None:
             raise HTTPException(503, "Оплата пока не подключена. Напишите нам — включим доступ вручную.")
+        if agency["plan"] in billing.PLANS and agency["subscription_status"] in billing.ACTIVE_STATUSES:
+            raise HTTPException(409, "Подписка уже оформлена. Сменить тариф или отменить — в «Управлять подпиской».")
         try:
             return {"url": payments.checkout_url(agency, billing.PLANS[body.plan], base_url(request))}
         except billing.BillingError as e:

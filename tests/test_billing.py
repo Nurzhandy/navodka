@@ -86,10 +86,17 @@ def test_checkout_and_webhook_turn_on_plan(tmp_path):
     assert me["kind"] == "paid" and me["plan"] == "agency" and me["plan_name"] == "Агентство"
     for _ in range(5):  # без пробного лимита
         assert search(c, limit=200).status_code == 202
-    assert c.post("/api/billing/checkout", json={"plan": "studio"}).json()["url"].startswith("https://checkout")
-    assert fake.checkouts[-1][1] == "studio"
+    assert c.post("/api/billing/checkout", json={"plan": "studio"}).status_code == 409  # вторая подписка — нет
     assert c.post("/api/billing/checkout", json={"plan": "gold"}).status_code == 422
     assert c.post("/api/billing/portal").json()["url"].endswith("cus_1")
+
+
+def test_trial_agency_opens_checkout(tmp_path):
+    fake = FakeStripe()
+    c = make_client(tmp_path, paywall=True, stripe=fake)
+    register(c)
+    assert c.post("/api/billing/checkout", json={"plan": "studio"}).json()["url"].startswith("https://checkout")
+    assert fake.checkouts[-1][:2] == ("a@agency.kz", "studio")
 
 
 def test_start_plan_has_no_review_services(tmp_path):
