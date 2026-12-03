@@ -642,3 +642,22 @@ input, select, textarea {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- первое сообщение и разбор для бизнеса ---------- */
+
+.pitch { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: #FAFBF9; }
+.pitch-head { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.pitch-head .btn { min-height: 40px; }
+.report-stat { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.report-stat b { color: var(--ink); font-weight: 600; }
+.report-stat.is-hot { color: var(--ink); }
+.pitch-body { display: grid; gap: 10px; }
+.pitch-body textarea { font: 400 14px/1.5 var(--text); }
+.pitch-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pitch-actions .chip { min-height: 34px; cursor: pointer; background: var(--surface); font-family: var(--text); }
+.pitch-actions .chip-wa { background: #E6F4EA; }
+.chip-ai { border-style: dashed; }
+.chip[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+
+.signal { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--heat-cool); color: var(--ink-2); }
+.signal-hot { background: var(--heat); color: var(--ink); }

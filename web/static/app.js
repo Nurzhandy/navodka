@@ -18,6 +18,7 @@ const state = {
   open: null,          // лид в карточке
   lastFocus: null,
   authMode: "login",
+  pitch: null,         // {leadId, number} — сообщение в карточке
 };
 
 const LIMITS = [50, 100, 200, 300, 500];
@@ -327,13 +328,18 @@ function renderRuns() {
 
 // ---------- лиды ----------
 
-async function loadLeads(freshSearchId) {
+function leadParams() {
   const params = new URLSearchParams();
   if (state.stage) params.set("status", state.stage);
   if (state.q) params.set("q", state.q);
   if (state.painOnly) params.set("pain", "true");
   if (state.service) params.set("service", state.service);
-  const data = await api("/api/leads" + (params.size ? "?" + params : ""));
+  return params;
+}
+
+async function loadLeads(freshSearchId, prefetched) {
+  const params = leadParams();
+  const data = prefetched || await api("/api/leads" + (params.size ? "?" + params : ""));
   state.leads = data.leads;
   state.counts = data.counts;
   state.total = data.total;
@@ -437,6 +443,7 @@ function renderLeads(freshSearchId) {
         el("div", { class: "lead-name", text: lead.name }),
         el("div", { class: "lead-addr", text: [lead.address, lead.city].filter(Boolean).join(", ") }),
         lead.note ? el("div", { class: "lead-note", text: lead.note }) : null,
+        signalBadge(lead),
       ),
       el("td", { class: "c-reason" },
         manyServices() && !state.service
@@ -512,6 +519,8 @@ function renderDrawer() {
   $("#d-reason").textContent = lead.reason;
   $("#d-actions").replaceChildren(...contactChips(lead, true));
   renderVoices(lead);
+  renderReportStat(lead);
+  if (!state.pitch || state.pitch.leadId !== lead.id) resetPitch();
 
   $("#d-stages").replaceChildren(...Object.keys(state.me.statuses).map((k) =>
     el("button", {
@@ -561,6 +570,121 @@ function renderVoices(lead) {
         link ? [meta ? " — " : "", el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: "в 2ГИС" })] : null),
     );
   }));
+}
+
+// ---------- первое сообщение и разбор ----------
+
+function signalBadge(lead) {
+  if (lead.interest_at) return el("div", {}, el("span", { class: "signal signal-hot", text: "✋ Хочет обсудить" }));
+  if (lead.report_views) {
+    return el("div", {}, el("span", { class: "signal signal-hot", text: `👀 Открыл разбор ×${lead.report_views}` }));
+  }
+  if (lead.report_token) return el("div", {}, el("span", { class: "signal", text: "Разбор отправлен" }));
+  return null;
+}
+
+function renderReportStat(lead) {
+  const box = $("#d-report-stat");
+  box.classList.toggle("is-hot", Boolean(lead.interest_at || lead.report_views));
+  if (lead.interest_at) {
+    box.replaceChildren("✋ ", el("b", { text: "Нажал «Хочу обсудить»" }), ` ${fmtWhen(lead.interest_at)}. Звоните, пока горячо.`);
+  } else if (lead.report_views) {
+    box.replaceChildren("👀 Разбор открыли ", el("b", { text: `${lead.report_views} ${plural(lead.report_views, "раз", "раза", "раз")}` }),
+      `, последний — ${fmtWhen(lead.report_seen_at)}`);
+  } else if (lead.report_token) {
+    box.textContent = "Разбор ещё не открывали. Как только откроют — лид загорится.";
+  } else {
+    box.textContent = "Готовое сообщение со ссылкой на личный разбор: отзывы клиентов и сравнение с конкурентами.";
+  }
+}
+
+function resetPitch() {
+  state.pitch = null;
+  $("#d-pitch-body").hidden = true;
+  $("#d-pitch-go").textContent = "Написать с разбором";
+  $("#d-pitch-go").disabled = false;
+}
+
+function waHref(number, text) {
+  return `https://wa.me/${number || ""}?text=${encodeURIComponent(text)}`;
+}
+
+function syncPitchLink() {
+  if (!state.pitch) return;
+  $("#d-pitch-wa").href = waHref(state.pitch.number, $("#d-pitch-text").value);
+}
+
+async function makePitch(opts = {}, button = $("#d-pitch-go")) {
+  const lead = state.open;
+  if (!lead) return;
+  const label = button.textContent;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  if (opts.ai || opts.lang === "kk") button.textContent = "Claude пишет…";
+  try {
+    const res = await api(`/api/leads/${lead.id}/pitch`, { method: "POST", body: opts });
+    if (state.open !== lead) return;
+    Object.assign(lead, res.lead);
+    state.pitch = { leadId: lead.id, number: res.wa_number };
+    $("#d-pitch-text").value = res.text;
+    $("#d-pitch-report").href = res.report_url;
+    $("#d-pitch-wa").textContent = res.wa_number ? "Отправить в WhatsApp" : "Выбрать чат в WhatsApp";
+    syncPitchLink();
+    $("#d-pitch-body").hidden = false;
+    $("#d-pitch-ai").hidden = !state.me.ai;
+    $("#d-pitch-kk").hidden = !state.me.ai;
+    $("#d-pitch-go").textContent = "Собрать заново";
+    if ((opts.ai || opts.lang === "kk") && !res.ai) toast("AI сейчас недоступен — оставили шаблон");
+    renderReportStat(lead);
+    renderLeads();
+  } catch (ex) {
+    toast(ex.message);
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    if (button.textContent === "Claude пишет…") button.textContent = label;
+  }
+}
+
+async function copyPitch() {
+  try {
+    await navigator.clipboard.writeText($("#d-pitch-text").value);
+    toast("Сообщение скопировано");
+  } catch {
+    $("#d-pitch-text").select();
+    toast("Выделили текст — нажмите Ctrl+C");
+  }
+}
+
+// Владелец бизнеса открыл разбор или нажал «Хочу обсудить» — подсвечиваем сразу, без перезагрузки
+async function watchSignals() {
+  if (!state.me || document.hidden) return;
+  const params = leadParams();
+  let data;
+  try { data = await api("/api/leads" + (params.size ? "?" + params : "")); } catch { return; }
+  const before = new Map(state.leads.map((l) => [l.id, l]));
+  let changed = false;
+  for (const fresh of data.leads) {
+    const old = before.get(fresh.id);
+    if (!old) { changed = true; continue; }
+    if (fresh.interest_at && !old.interest_at) { toast(`✋ ${fresh.name} хочет обсудить!`); changed = true; }
+    else if ((fresh.report_views || 0) > (old.report_views || 0)) { toast(`👀 ${fresh.name} открыл ваш разбор`); changed = true; }
+    else if (fresh.status !== old.status) changed = true;
+  }
+  if (!changed) return;
+  const open = state.open;
+  await loadLeads(undefined, data);
+  if (open) {
+    const fresh = state.leads.find((l) => l.id === open.id);
+    if (fresh) {
+      const { note } = open;
+      Object.assign(open, fresh, notePending && notePending.lead === open ? { note } : {});
+      renderReportStat(open);
+      $("#d-stages").querySelectorAll(".stage-option").forEach((b, i) => {
+        b.setAttribute("aria-pressed", String(Object.keys(state.me.statuses)[i] === open.status));
+      });
+    }
+  }
 }
 
 let noteTimer = null;
@@ -633,6 +757,17 @@ function init() {
   });
 
   window.addEventListener("beforeunload", () => { if (notePending) flushNote(); });
+
+  $("#d-pitch-go").addEventListener("click", () => makePitch({}));
+  $("#d-pitch-ai").addEventListener("click", (e) => makePitch({ ai: true }, e.currentTarget));
+  $("#d-pitch-kk").addEventListener("click", (e) => makePitch({ ai: true, lang: "kk" }, e.currentTarget));
+  $("#d-pitch-text").addEventListener("input", syncPitchLink);
+  $("#d-pitch-copy").addEventListener("click", copyPitch);
+  $("#d-pitch-wa").addEventListener("click", () => {
+    const lead = state.open;
+    if (lead && lead.status === "new") setStatus(lead, "contacted");
+  });
+  setInterval(watchSignals, 6000);
 
   api("/api/me").then(
     (me) => enterApp(me).catch((ex) => toast(ex.message)),
