@@ -63,7 +63,7 @@ def test_kaspi_request_then_owner_approves(tmp_path, env):
     r = agency.post("/api/billing/request", json={"plan": "agency", "payer": "  Айгерим   С. "})
     assert r.status_code == 201
     pending = r.json()["billing"]["pending"]
-    assert pending["plan"] == "agency" and pending["amount"] == 20000
+    assert pending["plan"] == "agency" and pending["amount"] == 9900
     assert agency.post("/api/billing/request", json={"plan": "studio", "payer": "Айгерим"}).status_code == 409
 
     rows = owner.get("/api/admin/payments").json()
@@ -134,10 +134,10 @@ def test_start_plan_has_no_review_services(tmp_path, env):
     approve_last(owner)
     r = search(agency, service="chatbot", limit=50)
     assert r.status_code == 402 and "«Старт»" in r.json()["detail"]
-    for _ in range(5):
+    for _ in range(2):
         assert search(agency, limit=200).status_code == 202
     r = search(agency, limit=200)
-    assert r.status_code == 400 and "1000" in r.json()["detail"]
+    assert r.status_code == 400 and "500" in r.json()["detail"]
 
 
 def test_paywall_off_by_default_in_tests(tmp_path):
