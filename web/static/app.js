@@ -494,12 +494,42 @@ async function loadLeads(freshSearchId, prefetched) {
   state.due = data.due || 0;
   if (state.stage === "due" && !state.due) state.stage = "";
   state.byService = data.by_service || {};
+  renderFunnel(data.funnel);
   renderServiceFilter();
   $("#pain-toggle").hidden = !(state.me.reviews || state.withPain);
   $("#pain-count").textContent = String(state.withPain);
   $("#export").href = "/api/leads.csv" + (params.size ? "?" + params : "");
   renderStages();
   renderLeads(freshSearchId);
+}
+
+// ---------- воронка до сделки ----------
+
+const FUNNEL_STEPS = [
+  ["found", "Найдено"],
+  ["contacted", "Написали"],
+  ["opened", "Открыли разбор"],
+  ["replied", "Ответили"],
+  ["won", "Сделка"],
+];
+
+function renderFunnel(f) {
+  const box = $("#funnel");
+  box.hidden = !f || !f.found;
+  if (box.hidden) return;
+  const prev = state.funnel || {};
+  box.replaceChildren(...FUNNEL_STEPS.map(([key, label], i) => {
+    const n = f[key] || 0;
+    const base = i ? f[FUNNEL_STEPS[i - 1][0]] || 0 : 0;
+    const rate = i && base ? `${Math.round((n / base) * 100)}% с прошлого шага` : "";
+    const grew = state.funnel && n > (prev[key] || 0);
+    return el("li", { class: `funnel-step f-${key}${key === "won" ? " is-won" : ""}${grew ? " is-bump" : ""}` },
+      el("span", { class: "funnel-num", text: String(n) }),
+      el("span", { class: "funnel-label", text: label }),
+      el("span", { class: "funnel-rate", text: i ? rate || "—" : "лидов в CRM" }),
+    );
+  }));
+  state.funnel = f;
 }
 
 function renderServiceFilter() {
@@ -805,6 +835,7 @@ async function refreshDue() {
     const params = new URLSearchParams({ due: "true" });
     const data = await api("/api/leads?" + params);
     state.due = data.due || 0;
+    renderFunnel(data.funnel);
     if (state.stage === "due") { state.leads = data.leads; renderLeads(); }
     renderStages();
   } catch { /* не мешаем работе */ }

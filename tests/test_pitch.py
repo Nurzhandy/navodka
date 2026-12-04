@@ -239,3 +239,21 @@ def test_draft_carries_report_link_once_report_exists(tmp_path):
     after = c.get(f"/api/leads/{lead_['id']}/draft").json()
     assert after["report_url"] == made["report_url"] and after["first"].endswith(made["report_url"])
     assert after["wa_number"] == made["wa_number"]
+
+
+def test_funnel_counts_each_step(tmp_path):
+    c, lead_ = _client_with_lead(tmp_path)
+    leads = c.get("/api/leads").json()["leads"]
+    assert c.get("/api/leads").json()["funnel"] == {
+        "found": len(leads), "contacted": 0, "opened": 0, "replied": 0, "won": 0}
+
+    token = c.post(f"/api/leads/{lead_['id']}/pitch", json={}).json()["lead"]["report_token"]
+    c.patch(f"/api/leads/{lead_['id']}", json={"status": "contacted"})
+    from fastapi.testclient import TestClient
+    owner = TestClient(c.app)
+    owner.get(f"/r/{token}", headers=BROWSER)
+    owner.post(f"/r/{token}/interest")
+    c.patch(f"/api/leads/{leads[1]['id']}", json={"status": "won"})  # сделка без разбора — тоже считается
+
+    f = c.get("/api/leads").json()["funnel"]
+    assert (f["contacted"], f["opened"], f["replied"], f["won"]) == (2, 1, 2, 1)

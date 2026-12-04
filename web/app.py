@@ -472,6 +472,21 @@ def create_app(
         if service and service not in SERVICES:
             raise HTTPException(400, "Неизвестная услуга")
 
+    def _funnel(c: Conn, agency_id: int) -> dict[str, int]:
+        """Воронка до сделки: сколько лидов дошло до каждого шага (шаг включает всех, кто прошёл дальше)."""
+        row = c.execute(
+            "SELECT COUNT(*) AS found,"
+            " SUM(CASE WHEN contacted_at IS NOT NULL OR status IN ('contacted', 'replied', 'call', 'won')"
+            "     THEN 1 ELSE 0 END) AS contacted,"
+            " SUM(CASE WHEN report_views > 0 THEN 1 ELSE 0 END) AS opened,"
+            " SUM(CASE WHEN interest_at IS NOT NULL OR status IN ('replied', 'call', 'won') THEN 1 ELSE 0 END)"
+            "     AS replied,"
+            " SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) AS won"
+            " FROM leads WHERE agency_id = ?",
+            (agency_id,),
+        ).fetchone()
+        return {k: int(row[k] or 0) for k in ("found", "contacted", "opened", "replied", "won")}
+
     @app.get("/api/leads")
     def list_leads(
         agency: Agency, c: DB, status: str | None = None, q: str | None = None, pain: bool = False,
@@ -496,6 +511,7 @@ def create_app(
             "leads": [_lead(r) for r in _leads(c, agency["id"], status, q, pain, service, due)],
             "by_service": by_service,
             "due": due_count,
+            "funnel": _funnel(c, agency["id"]),
             "counts": counts,
             "total": sum(counts.values()),
             "with_pain": with_pain,
