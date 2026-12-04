@@ -188,6 +188,24 @@
     </div>
     <p class="drawer-reason" id="d-reason"></p>
     <div class="drawer-actions" id="d-actions"></div>
+    <section class="outreach" id="d-outreach" aria-labelledby="d-outreach-title">
+      <div class="outreach-head">
+        <h3 id="d-outreach-title">Сообщение владельцу</h3>
+        <div class="outreach-kinds" role="group" aria-label="Какое сообщение">
+          <button type="button" class="kind" id="d-kind-first" aria-pressed="true">Первое</button>
+          <button type="button" class="kind" id="d-kind-followup" aria-pressed="false">Повторное</button>
+        </div>
+      </div>
+      <p class="outreach-hint" id="d-out-hint"></p>
+      <label class="visually-hidden" for="d-msg">Текст сообщения</label>
+      <textarea id="d-msg" rows="7" maxlength="2000"></textarea>
+      <div class="outreach-actions">
+        <a class="btn btn-primary" id="d-wa" target="_blank" rel="noopener noreferrer">Открыть в WhatsApp</a>
+        <button class="btn btn-quiet" type="button" id="d-copy">Скопировать</button>
+        <button class="btn btn-quiet" type="button" id="d-sent">Отметить: отправил</button>
+        <button class="btn btn-quiet" type="button" id="d-snooze" hidden>Напомнить через 3 дня</button>
+      </div>
+    </section>
     <section class="voices" id="d-voices" aria-labelledby="d-voices-title" hidden>
       <h3 id="d-voices-title">Что пишут клиенты</h3>
       <p class="voices-sum" id="d-pain"></p>
