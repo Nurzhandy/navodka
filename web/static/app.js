@@ -721,7 +721,13 @@ async function renderOutreach(lead) {
   if (!state.open || state.open.id !== lead.id) return;  // карточку уже закрыли или открыли другую
   const kind = same && state.draft.dirty ? state.draft.kind : data.suggest;
   const text = same && state.draft.dirty && state.draft.kind === kind ? state.draft.text : data[kind];
-  state.draft = { leadId: lead.id, data, kind, text, dirty: same && state.draft.dirty, number: same ? state.draft.number : null };
+  state.draft = { leadId: lead.id, data, kind, text, dirty: same && state.draft.dirty,
+    number: data.wa_number || (same ? state.draft.number : null) };
+  if (data.report_url) {  // разбор уже собран: ссылка на него — рядом с кнопками
+    const report = $("#d-pitch-report");
+    report.href = data.report_url;
+    report.hidden = false;
+  }
   paintOutreach(lead);
 }
 

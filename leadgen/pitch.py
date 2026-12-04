@@ -1,7 +1,8 @@
 """Как продать лиду: рынок ниши для сравнения, первое сообщение в WhatsApp и ссылка на него.
 
 Рынок считается по всем местам того же поиска (уже оплачены — сравнение бесплатное):
-«у 7 из 12 стоматологий рядом есть сайт, у вас нет». Сообщение собирается шаблоном из фактов лида;
+«у 7 из 12 стоматологий рядом есть сайт, у вас нет». Сообщение — черновик outreach.first_message
+плюс сравнение и ссылка;
 если задан ANTHROPIC_API_KEY, Claude переписывает его живым языком (по-русски или по-казахски),
 а при любой ошибке остаётся шаблон — демо не падает без интернета.
 """
@@ -17,7 +18,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from leadgen.config import Rules
 from leadgen.models import Lead, host_of, mobile_whatsapp
-from leadgen.outreach import owner_reason
+from leadgen.outreach import first_message, owner_reason
 from leadgen.qualify import classify_url
 
 log = logging.getLogger(__name__)
@@ -134,32 +135,10 @@ def offer(service: str) -> str:
 
 # --- первое сообщение ---
 
-def _first_quote(lead: dict[str, Any]) -> str:
-    quotes = lead.get("pain_quotes") or []
-    return str(quotes[0].get("quote") or "").strip() if quotes else ""
-
-
-def _lower_first(s: str) -> str:
-    return s[:1].lower() + s[1:] if s else s
-
-
 def template_message(lead: dict[str, Any], agency: str, report_url: str, market: dict[str, Any] | None) -> str:
-    """Короткое письмо из фактов лида: кто мы, что увидели (цитата или причина), что предлагаем, ссылка."""
-    name = lead.get("name") or "вашей компании"
-    quote_ = _first_quote(lead)
-    if quote_:
-        hook = f"Почитали отзывы о «{name}» в 2ГИС — клиенты пишут: «{quote_}»."
-    else:
-        seen = _lower_first(owner_reason(lead) or "есть что улучшить")
-        hook = f"Посмотрели карточку «{name}» в 2ГИС и заметили: {seen}."
-    lines = [f"Здравствуйте! Это {agency}.", hook]
-    market_line = _market_line(lead, market)
-    if market_line:
-        lines.append(market_line)
-    lines.append(offer(lead.get("service") or "site"))
-    lines.append(f"Собрали для вас короткий разбор: {report_url}")
-    lines.append("Если интересно — отвечу на вопросы здесь.")
-    return "\n".join(lines)
+    """Тот же вежливый черновик под услугу (outreach), плюс сравнение с нишей и ссылка на личный разбор."""
+    tail = [_market_line(lead, market), f"Собрали для вас короткий разбор: {report_url}"]
+    return first_message(lead, agency) + "\n\n" + " ".join(t for t in tail if t)
 
 
 def _market_line(lead: dict[str, Any], market: dict[str, Any] | None) -> str:

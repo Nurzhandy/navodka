@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from leadgen import pitch
+from leadgen import outreach, pitch
 from leadgen.config import load_rules
 from tests.factories import lead
 from tests.test_web import make_client, register, search
@@ -59,7 +59,8 @@ LEAD = {
 def test_template_uses_quote_offer_and_report_link():
     text = pitch.template_message(LEAD, "Агентство А", "https://x.kz/r/abc", {})
     assert "Агентство А" in text and "«Невозможно дозвониться, трубку не берут»" in text
-    assert pitch.OFFERS["chatbot"] in text and "https://x.kz/r/abc" in text
+    assert text.startswith(outreach.first_message(LEAD, "Агентство А"))  # тот же черновик + разбор
+    assert text.endswith("Собрали для вас короткий разбор: https://x.kz/r/abc")
 
 
 def test_template_without_quote_uses_reason_and_market():
@@ -112,7 +113,7 @@ def test_template_and_report_speak_politely_to_owner():
 
     bad = {**LEAD, "service": "site", "reason": "Плохой сайт: сайт не открывается", "pain_quotes": []}
     text = pitch.template_message(bad, "Альфа", "https://x/r/t", {})
-    assert "Плохой сайт" not in text and "плохой сайт" not in text and "проблемы: сайт не открывается" in text
+    assert "Плохой сайт" not in text and "плохой сайт" not in text and "по вашему сайту: сайт не открывается" in text
     market = {"places": 3, "with_site": 2, "with_instagram": 0, "with_booking": 0, "with_video": 0,
               "with_whatsapp": 0, "leaders": [{"name": "Лидер", "rating": 4.9, "reviews": 963}]}
     html = report.render(bad, "Альфа", market, "tok")
@@ -228,3 +229,13 @@ def test_bot_detection():
 
 def _lead(client, lead_id):
     return next(x for x in client.get("/api/leads").json()["leads"] if x["id"] == lead_id)
+
+
+def test_draft_carries_report_link_once_report_exists(tmp_path):
+    c, lead_ = _client_with_lead(tmp_path)
+    before = c.get(f"/api/leads/{lead_['id']}/draft").json()
+    assert before["report_url"] is None and "/r/" not in before["first"]
+    made = c.post(f"/api/leads/{lead_['id']}/pitch", json={}).json()
+    after = c.get(f"/api/leads/{lead_['id']}/draft").json()
+    assert after["report_url"] == made["report_url"] and after["first"].endswith(made["report_url"])
+    assert after["wa_number"] == made["wa_number"]

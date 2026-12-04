@@ -532,11 +532,19 @@ def create_app(
         return _lead(c.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone())
 
     @app.get("/api/leads/{lead_id}/draft")
-    def lead_draft(lead_id: int, agency: Agency, c: DB) -> dict[str, Any]:
+    def lead_draft(lead_id: int, request: Request, agency: Agency, c: DB) -> dict[str, Any]:
         row = c.execute("SELECT * FROM leads WHERE id = ? AND agency_id = ?", (lead_id, agency["id"])).fetchone()
         if row is None:
             raise HTTPException(404, "Лид не найден")
-        return outreach.drafts(_lead(row), agency["name"])
+        lead = _lead(row)
+        data = outreach.drafts(lead, agency["name"])
+        data["report_url"] = None
+        if lead.get("report_token"):  # разбор уже собран — первое сообщение сразу со ссылкой и сравнением
+            data["report_url"] = f"{_base_url(request)}/r/{lead['report_token']}"
+            data["first"] = pitch.template_message(lead, agency["name"], data["report_url"],
+                                                   _market(c, row["search_id"]))
+        data["wa_number"] = pitch.wa_number(lead)
+        return data
 
     @app.get("/api/leads.csv")
     def export_leads(
