@@ -7,26 +7,27 @@ import json
 import logging
 import os
 import re
+import secrets
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from leadgen import outreach, segments
+from leadgen import outreach, pitch, segments
 from leadgen.config import Settings, load_rules, load_settings
 from leadgen.services import DEFAULT as DEFAULT_SERVICE
 from leadgen.services import SERVICES
 from leadgen.site_audit import Fetch, http_fetch
 from leadgen.sources import instagram as instagram_src
-from web import auth, billing
+from web import auth, billing, report
 from web.db import STATUSES, Conn, Database, now
 from web.pipeline import ACTIVE, ROOT, Context, DemoPlaces, PlacesSource, ReviewsSource, advance, apify_sources
 
@@ -38,6 +39,7 @@ LEAD_FIELDS = (
     "id", "score", "base_score", "name", "category", "city", "address", "phone", "whatsapp", "instagram", "site",
     "reason", "rating", "reviews", "twogis_url", "niche", "status", "note", "found_at", "search_id", "pain",
     "reviews_checked", "unanswered_negative", "service", "contacted_at", "remind_at", "followups",
+    "report_token", "report_views", "report_seen_at", "interest_at",
 )
 SEARCH_FIELDS = (
     "id", "city", "niche", "place_limit", "status", "demo", "found", "leads", "added", "duplicates", "error",
@@ -144,6 +146,11 @@ class LeadPatch(BaseModel):
         return v
 
 
+class PitchRequest(BaseModel):
+    lang: Literal["ru", "kk"] = "ru"
+    ai: bool = False
+
+
 def _row(r: Any, keys: tuple[str, ...]) -> dict[str, Any]:
     return {k: r[k] for k in keys}
 
@@ -176,6 +183,7 @@ def create_app(
     audit: Fetch | None | bool = True,
     monthly_places: int | None = None,
     cookie_secure: bool | None = None,
+    ai_client: Any = None,
 ) -> FastAPI:
     """places/reviews=None|True → из настроек (Apify или демо). reviews=False — без отзывов."""
     if settings is None:
@@ -270,6 +278,7 @@ def create_app(
                                     "created_at": pending["created_at"]} if pending else None,
                         "admin": acc.kind == "owner"},
             "max_limit": max_limit, "statuses": STATUS_LABELS,
+            "ai": ai_client is not None or pitch.ai_available(),
             "services": [{"key": sv.key, "sell": sv.sell, "short": sv.short,
                           "available": ctx.reviews is not None or not sv.needs_reviews} for sv in SERVICES.values()],
         }
@@ -555,6 +564,80 @@ def create_app(
             iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )
+
+    # --- продажа лиду: первое сообщение и личный разбор ---
+
+    def _market(c: Conn, search_id: Any) -> dict[str, Any]:
+        if not search_id:
+            return {}
+        row = c.execute("SELECT market FROM searches WHERE id = ?", (search_id,)).fetchone()
+        try:
+            return json.loads(row["market"] or "{}") if row else {}
+        except (TypeError, ValueError):
+            return {}
+
+    def _base_url(request: Request) -> str:
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or "localhost"
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+        return f"{proto}://{host}"
+
+    @app.post("/api/leads/{lead_id}/pitch")
+    def make_pitch(lead_id: int, body: PitchRequest, request: Request, agency: Agency, c: DB) -> dict[str, Any]:
+        row = c.execute("SELECT * FROM leads WHERE id = ? AND agency_id = ?", (lead_id, agency["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "Лид не найден")
+        token = row["report_token"]
+        if not token:
+            token = secrets.token_urlsafe(9)
+            with c.tx():
+                c.execute("UPDATE leads SET report_token = ? WHERE id = ? AND report_token IS NULL", (token, lead_id))
+            token = c.execute("SELECT report_token FROM leads WHERE id = ?", (lead_id,)).fetchone()["report_token"]
+        lead = _lead(c.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone())
+        market = _market(c, row["search_id"])
+        url = f"{_base_url(request)}/r/{token}"
+        text = None
+        if body.ai or body.lang == "kk":
+            text = pitch.ai_message(lead, agency["name"], url, market, lang=body.lang, client=ai_client)
+        used_ai = text is not None
+        if text is None:
+            text = pitch.template_message(lead, agency["name"], url, market)
+        number = pitch.wa_number(lead)
+        return {"text": text, "ai": used_ai, "report_url": url, "wa_number": number,
+                "wa_url": pitch.wa_link(number, text), "lead": lead}
+
+    def _by_token(c: Conn, token: str) -> Any:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{8,40}", token):
+            return None
+        return c.execute("SELECT * FROM leads WHERE report_token = ?", (token,)).fetchone()
+
+    @app.get("/r/{token}", include_in_schema=False)
+    def show_report(token: str, request: Request, c: DB,
+                    navodka_sid: Annotated[str | None, Cookie()] = None) -> HTMLResponse:
+        row = _by_token(c, token)
+        if row is None:
+            return HTMLResponse(report.not_found(), status_code=404)
+        viewer = auth.agency_for_token(c, navodka_sid)
+        # своё агентство и превью ссылок в мессенджерах — не просмотр владельцем бизнеса
+        own = viewer is not None and viewer["id"] == row["agency_id"]
+        if not own and not report.is_bot(request.headers.get("user-agent")):
+            with c.tx():
+                c.execute("UPDATE leads SET report_views = report_views + 1, report_seen_at = ? WHERE id = ?",
+                          (now(), row["id"]))
+        agency_name = c.execute("SELECT name FROM agencies WHERE id = ?", (row["agency_id"],)).fetchone()["name"]
+        html = report.render(_lead(row), agency_name, _market(c, row["search_id"]), token)
+        return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+
+    @app.post("/r/{token}/interest", status_code=204)
+    def report_interest(token: str, c: DB) -> None:
+        row = _by_token(c, token)
+        if row is None:
+            raise HTTPException(404, "Разбор не найден")
+        stamp = now()
+        with c.tx():
+            c.execute("UPDATE leads SET interest_at = COALESCE(interest_at, ?), updated_at = ? WHERE id = ?",
+                      (stamp, stamp, row["id"]))
+            c.execute("UPDATE leads SET status = 'replied', remind_at = NULL "
+                      "WHERE id = ? AND status IN ('new', 'contacted')", (row["id"],))
 
     # --- страница ---
 

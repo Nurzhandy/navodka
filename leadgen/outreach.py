@@ -41,6 +41,22 @@ def _hello(lead: dict[str, Any], agency: str) -> str:
     return f"Здравствуйте, {_short_name(lead.get('name', ''))}! {who}".strip()
 
 
+def owner_reason(lead: dict[str, Any]) -> str:
+    """Причина отбора так, чтобы её можно было показать самому владельцу: без «плохой сайт» и внутренних меток."""
+    reason = (lead.get("reason") or "").strip().rstrip(".")
+    if str(lead.get("place_id") or "").startswith("ig:") or reason.startswith("Фрилансер в Instagram"):
+        return "Нашли ваш профиль в Instagram"
+    if reason.startswith("Плохой сайт:"):
+        return "На сайте есть проблемы: " + reason.split(":", 1)[1].strip()
+    if reason.startswith("Вместо сайта"):
+        return reason + " — своего сайта пока нет"
+    if reason == "Нет сайта":
+        return "Своего сайта пока нет"
+    if reason.startswith("Платят за рекламу в 2ГИС"):
+        return reason.replace("Платят за рекламу в 2ГИС", "Вы даёте рекламу в 2ГИС", 1).split(". Видео-каналов нет")[0]
+    return reason
+
+
 def _site_observation(reason: str) -> str:
     """Причина отбора на языке владельца: без «плохой сайт», вежливо и по делу."""
     if not reason:
@@ -94,6 +110,10 @@ def first_message(lead: dict[str, Any], agency: str) -> str:
 def followup_message(lead: dict[str, Any], agency: str) -> str:
     """Повторное сообщение: первое — мягкое напоминание, второе — последнее, с простым «нет»."""
     name = _short_name(lead.get("name", ""))
+    if lead.get("report_views") and not lead.get("interest_at"):
+        sign = f" Это {agency}." if agency else ""
+        return (f"Здравствуйте, {name}!{sign} Видели, что вы открыли наш разбор. Остались вопросы? "
+                "Можем коротко созвониться и показать, что сделали бы первым делом.")
     if (lead.get("followups") or 0) >= 1:
         return (f"Здравствуйте, {name}! Последний раз напомню о себе. Если тема сейчас неактуальна — просто "
                 "ответьте «нет», и больше не побеспокоим. Если интересно — пришлю пример за пять минут.")

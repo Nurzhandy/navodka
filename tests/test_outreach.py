@@ -115,3 +115,19 @@ def test_draft_is_private_to_agency(tmp_path):
     assert c.get(f"/api/leads/{ld['id']}/draft").status_code == 404
     assert c.patch(f"/api/leads/{ld['id']}", json={"followup": "snooze"}).status_code == 404
     assert c.patch(f"/api/leads/{ld['id']}", json={"followup": "later"}).status_code == 422
+
+
+def test_owner_reason_is_polite():
+    assert outreach.owner_reason(lead(reason="Плохой сайт: нет HTTPS")) == "На сайте есть проблемы: нет HTTPS"
+    assert outreach.owner_reason(lead(reason="Нет сайта")) == "Своего сайта пока нет"
+    freelancer = "Фрилансер в Instagram: 713 подписчиков — клиентов ищет сам"
+    assert outreach.owner_reason(lead(place_id="ig:aru", reason=freelancer)) == "Нашли ваш профиль в Instagram"
+    ad = "Платят за рекламу в 2ГИС: «Скидка». Видео-каналов нет — креативов, скорее всего, тоже"
+    ads = outreach.owner_reason(lead(reason=ad))
+    assert ads == "Вы даёте рекламу в 2ГИС: «Скидка»"
+
+
+def test_followup_mentions_opened_report():
+    text = outreach.followup_message(lead(report_views=2), "Альфа")
+    assert "открыли наш разбор" in text
+    assert "открыли наш разбор" not in outreach.followup_message(lead(report_views=2, interest_at="x"), "Альфа")

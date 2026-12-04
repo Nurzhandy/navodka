@@ -23,6 +23,7 @@ from typing import Any, Protocol
 from leadgen import segments
 from leadgen.config import Rules, Settings
 from leadgen.models import Lead, normalize
+from leadgen.pitch import market_stats
 from leadgen.qualify import Qualification, branch_counts
 from leadgen.reviews import ReviewInsight, by_place, quotes_payload, rescore
 from leadgen.services import SERVICES, evaluate, is_chain, review_candidates
@@ -283,7 +284,7 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
             return
         summary = Summary()
         rows = process(items, s["niche"], ctx.rules, date.today(), summary, ctx.audit)
-        _update(c, search_id, found=summary.found, leads=summary.leads)
+        _update(c, search_id, found=summary.found, leads=summary.leads, market=_market(items, ctx.rules))
         targets = _review_targets(rows, ctx.rules) if ctx.reviews and ctx.rules.reviews.enabled else []
         if not targets:
             _finish(c, s, rows, {}, set(), ctx.rules)
@@ -314,6 +315,7 @@ def _service_step(c: Conn, s: Any, status: str, ctx: Context, service: str) -> N
         if items is None:
             return
         leads = [lead for lead in (_safe_normalize(raw) for raw in items) if lead]
+        _update(c, s["id"], market=json.dumps(market_stats(leads, ctx.rules), ensure_ascii=False))
         branches = branch_counts(leads)
         leads = [lead for lead in leads if not is_chain(lead, branches, ctx.rules)]
         if not SERVICES[service].needs_reviews:
@@ -342,6 +344,12 @@ def _service_step(c: Conn, s: Any, status: str, ctx: Context, service: str) -> N
         if items is None:
             return
         _finish_service(c, s, service, leads, by_place(items), ids, ctx.rules)
+
+
+def _market(items: list[dict[str, Any]], rules: Rules) -> str:
+    """Все места поиска, а не только лиды, — чтобы сравнить лида с нишей в отчёте."""
+    leads = [lead for lead in (_safe_normalize(raw) for raw in items) if lead]
+    return json.dumps(market_stats(leads, rules), ensure_ascii=False)
 
 
 def _safe_normalize(raw: dict[str, Any]) -> Lead | None:

@@ -196,12 +196,19 @@
           <button type="button" class="kind" id="d-kind-followup" aria-pressed="false">Повторное</button>
         </div>
       </div>
+      <div class="pitch-head">
+        <button class="btn btn-primary" type="button" id="d-pitch-go">Написать с разбором</button>
+        <p class="report-stat" id="d-report-stat" aria-live="polite"></p>
+      </div>
       <p class="outreach-hint" id="d-out-hint"></p>
       <label class="visually-hidden" for="d-msg">Текст сообщения</label>
-      <textarea id="d-msg" rows="7" maxlength="2000"></textarea>
+      <textarea id="d-msg" rows="8" maxlength="3000"></textarea>
       <div class="outreach-actions">
         <a class="btn btn-primary" id="d-wa" target="_blank" rel="noopener noreferrer">Открыть в WhatsApp</a>
         <button class="btn btn-quiet" type="button" id="d-copy">Скопировать</button>
+        <a class="btn btn-quiet" id="d-pitch-report" target="_blank" rel="noopener noreferrer" hidden>Открыть разбор</a>
+        <button class="btn btn-quiet chip-ai" type="button" id="d-pitch-ai" hidden>Переписать с AI</button>
+        <button class="btn btn-quiet chip-ai" type="button" id="d-pitch-kk" hidden>Қазақша</button>
         <button class="btn btn-quiet" type="button" id="d-sent">Отметить: отправил</button>
         <button class="btn btn-quiet" type="button" id="d-snooze" hidden>Напомнить через 3 дня</button>
       </div>
