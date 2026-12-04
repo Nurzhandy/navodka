@@ -188,24 +188,31 @@
     </div>
     <p class="drawer-reason" id="d-reason"></p>
     <div class="drawer-actions" id="d-actions"></div>
-    <section class="pitch" aria-labelledby="d-pitch-title">
-      <h3 class="visually-hidden" id="d-pitch-title">Первое сообщение</h3>
-      <div class="pitch-head">
-        <button class="btn btn-primary" type="button" id="d-pitch-go">Написать с разбором</button>
-        <p class="report-stat" id="d-report-stat" aria-live="polite"></p>
+    <section class="outreach" id="d-outreach" aria-labelledby="d-outreach-title">
+      <div class="outreach-head">
+        <h3 id="d-outreach-title">Сообщение владельцу</h3>
+        <div class="outreach-kinds" role="group" aria-label="Какое сообщение">
+          <button type="button" class="kind" id="d-kind-first" aria-pressed="true">Первое</button>
+          <button type="button" class="kind" id="d-kind-followup" aria-pressed="false">Повторное</button>
+        </div>
       </div>
-      <div class="pitch-body" id="d-pitch-body" hidden>
-        <label class="field">
-          <span>Сообщение — можно поправить перед отправкой</span>
-          <textarea id="d-pitch-text" rows="9" maxlength="3000"></textarea>
-        </label>
+      <p class="outreach-hint" id="d-out-hint"></p>
+      <label class="visually-hidden" for="d-msg">Текст сообщения</label>
+      <textarea id="d-msg" rows="7" maxlength="3000"></textarea>
+      <div class="outreach-report" id="d-report">
+        <p class="report-stat" id="d-report-stat" aria-live="polite"></p>
         <div class="pitch-actions">
-          <a class="chip chip-wa" id="d-pitch-wa" target="_blank" rel="noopener noreferrer">Отправить в WhatsApp</a>
-          <button class="chip" type="button" id="d-pitch-copy">Скопировать</button>
-          <a class="chip" id="d-pitch-report" target="_blank" rel="noopener noreferrer">Открыть разбор</a>
+          <button class="chip" type="button" id="d-pitch-go">+ Личный разбор и сравнение</button>
+          <a class="chip" id="d-pitch-report" target="_blank" rel="noopener noreferrer" hidden>Открыть разбор</a>
           <button class="chip chip-ai" type="button" id="d-pitch-ai" hidden>Переписать с AI</button>
           <button class="chip chip-ai" type="button" id="d-pitch-kk" hidden>Қазақша</button>
         </div>
+      </div>
+      <div class="outreach-actions">
+        <a class="btn btn-primary" id="d-wa" target="_blank" rel="noopener noreferrer">Открыть в WhatsApp</a>
+        <button class="btn btn-quiet" type="button" id="d-copy">Скопировать</button>
+        <button class="btn btn-quiet" type="button" id="d-sent">Отметить: отправил</button>
+        <button class="btn btn-quiet" type="button" id="d-snooze" hidden>Напомнить через 3 дня</button>
       </div>
     </section>
     <section class="voices" id="d-voices" aria-labelledby="d-voices-title" hidden>

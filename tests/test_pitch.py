@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from leadgen import pitch
+from leadgen import outreach, pitch
 from leadgen.config import load_rules
 from tests.factories import lead
 from tests.test_web import make_client, register, search
@@ -59,7 +59,8 @@ LEAD = {
 def test_template_uses_quote_offer_and_report_link():
     text = pitch.template_message(LEAD, "Агентство А", "https://x.kz/r/abc", {})
     assert "Агентство А" in text and "«Невозможно дозвониться, трубку не берут»" in text
-    assert pitch.OFFERS["chatbot"] in text and "https://x.kz/r/abc" in text
+    assert text.startswith(outreach.first_message(LEAD, "Агентство А"))  # черновик Нуржана + разбор
+    assert text.endswith("Собрали для вас короткий разбор: https://x.kz/r/abc")
 
 
 def test_template_without_quote_uses_reason_and_market():
@@ -128,6 +129,16 @@ def test_pitch_creates_report_and_whatsapp_link(tmp_path):
     # повторно — та же ссылка, отчёт не плодится
     again = c.post(f"/api/leads/{lead_['id']}/pitch", json={}).json()
     assert again["lead"]["report_token"] == token
+
+
+def test_draft_first_message_gets_report_link_after_pitch(tmp_path):
+    c, lead_ = _client_with_lead(tmp_path)
+    before = c.get(f"/api/leads/{lead_['id']}/draft").json()
+    assert before["report_url"] is None and "/r/" not in before["first"]
+    url = c.post(f"/api/leads/{lead_['id']}/pitch", json={}).json()["report_url"]
+    after = c.get(f"/api/leads/{lead_['id']}/draft").json()
+    assert after["report_url"] == url and after["first"].endswith(url)
+    assert after["followup"] == before["followup"]  # повторное — без изменений
 
 
 def test_search_saves_market_for_comparison(tmp_path):

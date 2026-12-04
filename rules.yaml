@@ -62,7 +62,7 @@ audit:
 reviews:
   enabled: true
   per_place: 25
-  max_places: 100
+  max_places: 40  # самые обсуждаемые места поиска: дешевле, а горячие лиды почти всегда среди них
   # балл = балл без отзывов × base_weight + боль (не больше max_points)
   base_weight: 0.75
   pain_points: [[2, 25], [1, 15]]   # [сколько отзывов с болью, баллы]

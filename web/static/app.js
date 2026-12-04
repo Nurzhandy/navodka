@@ -11,6 +11,8 @@ const state = {
   q: "",
   painOnly: false,
   service: "",       // фильтр CRM по услуге
+  due: 0,            // сколько лидов пора дожать
+  draft: null,       // черновик открытой карточки: { leadId, data, kind, text, dirty }
   byService: {},
   withPain: 0,
   runs: [],
@@ -18,7 +20,6 @@ const state = {
   open: null,          // лид в карточке
   lastFocus: null,
   authMode: "login",
-  pitch: null,         // {leadId, number} — сообщение в карточке
 };
 
 const LIMITS = [50, 100, 200, 300, 500];
@@ -474,7 +475,8 @@ function renderRuns() {
 
 function leadParams() {
   const params = new URLSearchParams();
-  if (state.stage) params.set("status", state.stage);
+  if (state.stage === "due") params.set("due", "true");
+  else if (state.stage) params.set("status", state.stage);
   if (state.q) params.set("q", state.q);
   if (state.painOnly) params.set("pain", "true");
   if (state.service) params.set("service", state.service);
@@ -488,6 +490,8 @@ async function loadLeads(freshSearchId, prefetched) {
   state.counts = data.counts;
   state.total = data.total;
   state.withPain = data.with_pain;
+  state.due = data.due || 0;
+  if (state.stage === "due" && !state.due) state.stage = "";
   state.byService = data.by_service || {};
   renderServiceFilter();
   $("#pain-toggle").hidden = !(state.me.reviews || state.withPain);
@@ -513,7 +517,11 @@ function renderServiceFilter() {
 
 function renderStages() {
   const keys = ["", ...Object.keys(state.me.statuses)];
-  $("#stages").replaceChildren(...keys.map((key) => {
+  const due = state.due || state.stage === "due" ? [el("button", {
+    class: "stage stage-due", type: "button", "aria-current": String(state.stage === "due"),
+    onclick: () => { state.stage = "due"; loadLeads().catch((ex) => toast(ex.message)); },
+  }, "Дожать", el("span", { class: "stage-count", text: String(state.due) }))] : [];
+  $("#stages").replaceChildren(...due, ...keys.map((key) => {
     const count = key ? state.counts[key] || 0 : state.total;
     return el("button", {
       class: "stage", type: "button", "aria-current": String(state.stage === key),
@@ -588,6 +596,7 @@ function renderLeads(freshSearchId) {
         el("div", { class: "lead-addr", text: [lead.address, lead.city].filter(Boolean).join(", ") }),
         lead.note ? el("div", { class: "lead-note", text: lead.note }) : null,
         signalBadge(lead),
+        lead.due ? el("span", { class: "due-tag", text: "Пора дожать" }) : null,
       ),
       el("td", { class: "c-reason" },
         manyServices() && !state.service
@@ -628,6 +637,7 @@ async function setStatus(lead, status) {
     renderStages();
     renderLeads();
     if (state.open && state.open.id === lead.id) renderDrawer();
+    refreshDue();
   } catch (ex) {
     toast(ex.message);
     renderLeads();
@@ -662,9 +672,9 @@ function renderDrawer() {
   $("#d-meta").textContent = [lead.category, lead.city].filter(Boolean).join(", ");
   $("#d-reason").textContent = lead.reason;
   $("#d-actions").replaceChildren(...contactChips(lead, true));
+  renderOutreach(lead);
   renderVoices(lead);
   renderReportStat(lead);
-  if (!state.pitch || state.pitch.leadId !== lead.id) resetPitch();
 
   $("#d-stages").replaceChildren(...Object.keys(state.me.statuses).map((k) =>
     el("button", {
@@ -688,6 +698,122 @@ function renderDrawer() {
     ["Найден", lead.found_at ? new Date(lead.found_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—"],
   ];
   $("#d-facts").replaceChildren(...facts.filter(Boolean).flatMap(([k, v]) => [el("dt", { text: k }), el("dd", {}, v)]));
+}
+
+// ---------- сообщение владельцу ----------
+
+function whatsappWithText(url, text) {
+  const safe = safeUrl(url);
+  const number = state.draft && state.open && state.draft.leadId === state.open.id ? state.draft.data.wa_number : null;
+  if (!safe) return number ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : null;
+  try {
+    const u = new URL(safe);
+    if (["wa.me", "api.whatsapp.com"].includes(u.hostname)) u.searchParams.set("text", text);
+    return u.toString();
+  } catch { return safe; }
+}
+
+async function renderOutreach(lead) {
+  const same = state.draft && state.draft.leadId === lead.id;
+  let data;
+  try { data = await api(`/api/leads/${lead.id}/draft`); } catch (ex) { $("#d-out-hint").textContent = ex.message; return; }
+  if (!state.open || state.open.id !== lead.id) return;  // карточку уже закрыли или открыли другую
+  const kind = same && state.draft.dirty ? state.draft.kind : data.suggest;
+  const text = same && state.draft.dirty && state.draft.kind === kind ? state.draft.text : data[kind];
+  state.draft = { leadId: lead.id, data, kind, text, dirty: same && state.draft.dirty };
+  paintOutreach(lead);
+}
+
+function paintOutreach(lead) {
+  const d = state.draft;
+  $("#d-kind-first").setAttribute("aria-pressed", String(d.kind === "first"));
+  $("#d-kind-followup").setAttribute("aria-pressed", String(d.kind === "followup"));
+  const msg = $("#d-msg");
+  if (document.activeElement !== msg) msg.value = d.text;
+  const wa = whatsappWithText(lead.whatsapp, d.text);
+  const link = $("#d-wa");
+  link.hidden = !wa;
+  if (wa) link.href = wa;
+
+  const hint = $("#d-out-hint");
+  hint.classList.toggle("is-due", Boolean(lead.due));
+  const when = lead.remind_at ? new Date(lead.remind_at).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) : "";
+  hint.textContent = lead.status !== "contacted"
+    ? (lead.status === "new" ? "Готовый текст по причине лида — поправьте под себя и отправьте. После отправки Наводка напомнит дожать через 3 дня." : "")
+    : lead.due ? "Ответа нет — пора написать ещё раз."
+    : lead.remind_at ? `Если не ответят, напомню ${when}.`
+    : d.data.followups >= d.data.followups_max ? "Вы уже дважды напомнили о себе. Если ответа нет — переведите лид в «Отказ»." : "";
+  $("#d-snooze").hidden = !(lead.status === "contacted" && lead.remind_at);
+  $("#d-sent").textContent = d.kind === "followup" ? "Отметить: напомнил" : "Отметить: отправил";
+  paintPitch();
+}
+
+// Разбор живёт в «Первом» сообщении: ссылка, сравнение с нишей, AI-переписка
+function paintPitch() {
+  const d = state.draft;
+  const first = d.kind === "first";
+  const url = d.data.report_url;
+  $("#d-pitch-go").hidden = !first || Boolean(url);
+  $("#d-pitch-report").hidden = !url;
+  if (url) $("#d-pitch-report").href = url;
+  $("#d-pitch-ai").hidden = !first || !state.me.ai;
+  $("#d-pitch-kk").hidden = !first || !state.me.ai;
+}
+
+function switchKind(kind) {
+  const d = state.draft;
+  if (!d || d.kind === kind) return;
+  d.kind = kind;
+  d.text = d.data[kind];
+  d.dirty = false;
+  paintOutreach(state.open);
+}
+
+async function markSent() {
+  const lead = state.open;
+  const d = state.draft;
+  if (!lead || !d) return;
+  try {
+    if (d.kind === "followup" && lead.status === "contacted") {
+      await patchLead(lead, { followup: "sent" });
+      toast(lead.remind_at ? "Записал. Если снова не ответят — напомню через 3 дня." : "Записал. Больше напоминать не буду.");
+    } else if (lead.status !== "contacted") {
+      await setStatus(lead, "contacted");
+      toast("Отмечено: «Написали». Если не ответят — напомню через 3 дня.");
+    }
+    state.draft.dirty = false;
+    renderDrawer();
+    renderLeads();
+    refreshDue();
+  } catch (ex) { toast(ex.message); }
+}
+
+async function snooze() {
+  const lead = state.open;
+  try {
+    await patchLead(lead, { followup: "snooze" });
+    toast("Напомню через 3 дня");
+    renderDrawer();
+    renderLeads();
+    refreshDue();
+  } catch (ex) { toast(ex.message); }
+}
+
+async function copyMessage() {
+  try {
+    await navigator.clipboard.writeText($("#d-msg").value);
+    toast("Текст скопирован. После отправки нажмите «Отметить: отправил».");
+  } catch { toast("Не получилось скопировать — выделите текст и скопируйте вручную."); }
+}
+
+async function refreshDue() {
+  try {
+    const params = new URLSearchParams({ due: "true" });
+    const data = await api("/api/leads?" + params);
+    state.due = data.due || 0;
+    if (state.stage === "due") { state.leads = data.leads; renderLeads(); }
+    renderStages();
+  } catch { /* не мешаем работе */ }
 }
 
 function renderVoices(lead) {
@@ -716,7 +842,7 @@ function renderVoices(lead) {
   }));
 }
 
-// ---------- первое сообщение и разбор ----------
+// ---------- личный разбор и сигналы ----------
 
 function signalBadge(lead) {
   if (lead.interest_at) return el("div", {}, el("span", { class: "signal signal-hot", text: "✋ Хочет обсудить" }));
@@ -738,46 +864,28 @@ function renderReportStat(lead) {
   } else if (lead.report_token) {
     box.textContent = "Разбор ещё не открывали. Как только откроют — лид загорится.";
   } else {
-    box.textContent = "Готовое сообщение со ссылкой на личный разбор: отзывы клиентов и сравнение с конкурентами.";
+    box.textContent = "Добавьте ссылку на личный разбор: отзывы клиентов и сравнение с конкурентами. Увидите, когда его откроют.";
   }
-}
-
-function resetPitch() {
-  state.pitch = null;
-  $("#d-pitch-body").hidden = true;
-  $("#d-pitch-go").textContent = "Написать с разбором";
-  $("#d-pitch-go").disabled = false;
-}
-
-function waHref(number, text) {
-  return `https://wa.me/${number || ""}?text=${encodeURIComponent(text)}`;
-}
-
-function syncPitchLink() {
-  if (!state.pitch) return;
-  $("#d-pitch-wa").href = waHref(state.pitch.number, $("#d-pitch-text").value);
 }
 
 async function makePitch(opts = {}, button = $("#d-pitch-go")) {
   const lead = state.open;
-  if (!lead) return;
+  if (!lead || !state.draft) return;
   const label = button.textContent;
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
-  if (opts.ai || opts.lang === "kk") button.textContent = "Claude пишет…";
+  if (opts.ai || opts.lang === "kk") button.textContent = "AI пишет…";
   try {
     const res = await api(`/api/leads/${lead.id}/pitch`, { method: "POST", body: opts });
-    if (state.open !== lead) return;
+    if (state.open !== lead || state.draft.leadId !== lead.id) return;
     Object.assign(lead, res.lead);
-    state.pitch = { leadId: lead.id, number: res.wa_number };
-    $("#d-pitch-text").value = res.text;
-    $("#d-pitch-report").href = res.report_url;
-    $("#d-pitch-wa").textContent = res.wa_number ? "Отправить в WhatsApp" : "Выбрать чат в WhatsApp";
-    syncPitchLink();
-    $("#d-pitch-body").hidden = false;
-    $("#d-pitch-ai").hidden = !state.me.ai;
-    $("#d-pitch-kk").hidden = !state.me.ai;
-    $("#d-pitch-go").textContent = "Собрать заново";
+    const d = state.draft;
+    d.kind = "first";
+    d.text = res.text;
+    d.data.report_url = res.report_url;
+    if (!opts.ai && opts.lang !== "kk") { d.data.first = res.text; d.dirty = false; } else d.dirty = true;
+    $("#d-msg").value = res.text;
+    paintOutreach(lead);
     if ((opts.ai || opts.lang === "kk") && !res.ai) toast("AI сейчас недоступен — оставили шаблон");
     renderReportStat(lead);
     renderLeads();
@@ -786,17 +894,7 @@ async function makePitch(opts = {}, button = $("#d-pitch-go")) {
   } finally {
     button.disabled = false;
     button.removeAttribute("aria-busy");
-    if (button.textContent === "Claude пишет…") button.textContent = label;
-  }
-}
-
-async function copyPitch() {
-  try {
-    await navigator.clipboard.writeText($("#d-pitch-text").value);
-    toast("Сообщение скопировано");
-  } catch {
-    $("#d-pitch-text").select();
-    toast("Выделили текст — нажмите Ctrl+C");
+    if (button.textContent === "AI пишет…") button.textContent = label;
   }
 }
 
@@ -883,6 +981,19 @@ function init() {
   $("#scrim").addEventListener("click", closeDrawer);
   $("#d-close").addEventListener("click", closeDrawer);
   $("#d-note").addEventListener("input", scheduleNote);
+  $("#d-kind-first").addEventListener("click", () => switchKind("first"));
+  $("#d-kind-followup").addEventListener("click", () => switchKind("followup"));
+  $("#d-msg").addEventListener("input", (e) => {
+    if (!state.draft) return;
+    state.draft.text = e.target.value;
+    state.draft.dirty = true;
+    const wa = whatsappWithText(state.open?.whatsapp, e.target.value);
+    if (wa) $("#d-wa").href = wa;
+  });
+  $("#d-wa").addEventListener("click", () => setTimeout(markSent, 300));
+  $("#d-copy").addEventListener("click", copyMessage);
+  $("#d-sent").addEventListener("click", markSent);
+  $("#d-snooze").addEventListener("click", snooze);
   $("#d-note").addEventListener("blur", flushNote);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.open) closeDrawer();
@@ -910,12 +1021,6 @@ function init() {
   $("#d-pitch-go").addEventListener("click", () => makePitch({}));
   $("#d-pitch-ai").addEventListener("click", (e) => makePitch({ ai: true }, e.currentTarget));
   $("#d-pitch-kk").addEventListener("click", (e) => makePitch({ ai: true, lang: "kk" }, e.currentTarget));
-  $("#d-pitch-text").addEventListener("input", syncPitchLink);
-  $("#d-pitch-copy").addEventListener("click", copyPitch);
-  $("#d-pitch-wa").addEventListener("click", () => {
-    const lead = state.open;
-    if (lead && lead.status === "new") setStatus(lead, "contacted");
-  });
   setInterval(watchSignals, 6000);
 
   api("/api/me").then(

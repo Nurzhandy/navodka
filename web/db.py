@@ -82,7 +82,10 @@ CREATE TABLE IF NOT EXISTS leads (
     pain_quotes TEXT NOT NULL DEFAULT '[]',
     reviews_checked INTEGER,
     unanswered_negative INTEGER NOT NULL DEFAULT 0,
-    service TEXT NOT NULL DEFAULT 'site'
+    service TEXT NOT NULL DEFAULT 'site',
+    contacted_at TEXT,               -- когда написали первым сообщением
+    remind_at TEXT,                  -- когда напомнить дожать (NULL — не напоминать)
+    followups INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS leads_by_agency ON leads (agency_id, status);
 CREATE INDEX IF NOT EXISTS searches_by_agency ON searches (agency_id, id);
@@ -112,6 +115,9 @@ COLUMNS = (
     ("agencies", "plan", "TEXT"),
     ("agencies", "subscription_status", "TEXT"),
     ("agencies", "current_period_end", "INTEGER"),
+    ("leads", "contacted_at", "TEXT"),
+    ("leads", "remind_at", "TEXT"),
+    ("leads", "followups", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 # одно место — один лид на каждую услугу агентства (сайт и чат-бот для одной клиники — две разные продажи)

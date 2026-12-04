@@ -9,7 +9,7 @@ import os
 import re
 import secrets
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from leadgen import pitch, segments
+from leadgen import outreach, pitch, segments
 from leadgen.config import Settings, load_rules, load_settings
 from leadgen.services import DEFAULT as DEFAULT_SERVICE
 from leadgen.services import SERVICES
@@ -38,13 +38,20 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LEAD_FIELDS = (
     "id", "score", "base_score", "name", "category", "city", "address", "phone", "whatsapp", "instagram", "site",
     "reason", "rating", "reviews", "twogis_url", "niche", "status", "note", "found_at", "search_id", "pain",
-    "reviews_checked", "unanswered_negative", "service", "report_token", "report_views", "report_seen_at",
-    "interest_at",
+    "reviews_checked", "unanswered_negative", "service", "contacted_at", "remind_at", "followups",
+    "report_token", "report_views", "report_seen_at", "interest_at",
 )
 SEARCH_FIELDS = (
     "id", "city", "niche", "place_limit", "status", "demo", "found", "leads", "added", "duplicates", "error",
     "created_at", "finished_at", "reviews_checked", "reviews_failed", "service",
 )
+REMIND_DAYS = 3  # через сколько дней после сообщения без ответа напомнить дожать
+
+
+def in_days(days: int) -> str:
+    return (datetime.now(UTC) + timedelta(days=days)).isoformat(timespec="seconds")
+
+
 STATUS_LABELS = {
     "new": "Новый", "contacted": "Написали", "replied": "Ответил", "call": "Созвон", "won": "Сделка", "lost": "Отказ",
 }
@@ -129,6 +136,7 @@ class NewSearch(BaseModel):
 class LeadPatch(BaseModel):
     status: str | None = None
     note: str | None = Field(default=None, max_length=4000)
+    followup: str | None = Field(default=None, pattern="^(sent|snooze)$")  # отправил повторное / напомнить позже
 
     @field_validator("status")
     @classmethod
@@ -149,6 +157,7 @@ def _row(r: Any, keys: tuple[str, ...]) -> dict[str, Any]:
 
 def _lead(r: Any) -> dict[str, Any]:
     d = _row(r, LEAD_FIELDS)
+    d["due"] = d.get("status") == "contacted" and bool(d.get("remind_at")) and d["remind_at"] <= now()
     try:
         d["pain_quotes"] = json.loads(r["pain_quotes"] or "[]")
     except (TypeError, ValueError):
@@ -435,8 +444,12 @@ def create_app(
 
     def _leads(
         c: Conn, agency_id: int, status: str | None, q: str | None, pain: bool, service: str | None = None,
+        due: bool = False,
     ) -> list[Any]:
         sql, args = "SELECT * FROM leads WHERE agency_id = ?", [agency_id]
+        if due:
+            sql += " AND status = 'contacted' AND remind_at IS NOT NULL AND remind_at <= ?"
+            args.append(now())
         if service:
             sql += " AND service = ?"
             args.append(service)
@@ -462,7 +475,7 @@ def create_app(
     @app.get("/api/leads")
     def list_leads(
         agency: Agency, c: DB, status: str | None = None, q: str | None = None, pain: bool = False,
-        service: str | None = None,
+        service: str | None = None, due: bool = False,
     ) -> dict[str, Any]:
         _check_status(status, service)
         counts = dict.fromkeys(STATUSES, 0)
@@ -475,9 +488,14 @@ def create_app(
         by_service = {r["service"]: r["n"] for r in c.execute(
             "SELECT service, COUNT(*) AS n FROM leads WHERE agency_id = ? GROUP BY service", (agency["id"],)
         ).fetchall()}
+        due_count = c.execute(
+            "SELECT COUNT(*) AS n FROM leads WHERE agency_id = ? AND status = 'contacted' AND remind_at IS NOT NULL "
+            "AND remind_at <= ?", (agency["id"], now()),
+        ).fetchone()["n"]
         return {
-            "leads": [_lead(r) for r in _leads(c, agency["id"], status, q, pain, service)],
+            "leads": [_lead(r) for r in _leads(c, agency["id"], status, q, pain, service, due)],
             "by_service": by_service,
+            "due": due_count,
             "counts": counts,
             "total": sum(counts.values()),
             "with_pain": with_pain,
@@ -485,18 +503,48 @@ def create_app(
 
     @app.patch("/api/leads/{lead_id}")
     def update_lead(lead_id: int, body: LeadPatch, agency: Agency, c: DB) -> dict[str, Any]:
-        changes = body.model_dump(exclude_none=True)
+        lead = c.execute("SELECT * FROM leads WHERE id = ? AND agency_id = ?", (lead_id, agency["id"])).fetchone()
+        if lead is None:
+            raise HTTPException(404, "Лид не найден")
+        changes: dict[str, Any] = body.model_dump(exclude_none=True, exclude={"followup"})
+        if body.status and body.status != lead["status"]:
+            if body.status == "contacted":  # написали первым сообщением — напомним дожать через REMIND_DAYS
+                changes.update(contacted_at=now(), remind_at=in_days(REMIND_DAYS), followups=0)
+            else:  # ответил, созвон, сделка, отказ или вернули в новые — напоминать не о чем
+                changes["remind_at"] = None
+        if body.followup:
+            if (body.status or lead["status"]) != "contacted":
+                raise HTTPException(400, "Напоминания есть только у лидов на этапе «Написали»")
+            if body.followup == "sent":
+                sent = (lead["followups"] or 0) + 1
+                changes.update(followups=sent,
+                               remind_at=in_days(REMIND_DAYS) if sent < outreach.FOLLOWUPS_MAX else None)
+            else:
+                changes["remind_at"] = in_days(REMIND_DAYS)
         if not changes:
             raise HTTPException(400, "Нечего сохранять")
-        sets = ", ".join(f"{k} = ?" for k in changes)  # ключи — только поля модели
+        sets = ", ".join(f"{k} = ?" for k in changes)  # ключи — только поля модели и колонки выше
         with c.tx():
-            cur = c.execute(
+            c.execute(
                 f"UPDATE leads SET {sets}, updated_at = ? WHERE id = ? AND agency_id = ?",
                 (*changes.values(), now(), lead_id, agency["id"]),
             )
-        if cur.rowcount == 0:
-            raise HTTPException(404, "Лид не найден")
         return _lead(c.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone())
+
+    @app.get("/api/leads/{lead_id}/draft")
+    def lead_draft(lead_id: int, request: Request, agency: Agency, c: DB) -> dict[str, Any]:
+        row = c.execute("SELECT * FROM leads WHERE id = ? AND agency_id = ?", (lead_id, agency["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "Лид не найден")
+        lead = _lead(row)
+        data = outreach.drafts(lead, agency["name"])
+        data["report_url"] = None
+        if lead.get("report_token"):  # разбор уже собран — первое сообщение идёт со ссылкой и сравнением
+            data["report_url"] = f"{_base_url(request)}/r/{lead['report_token']}"
+            data["first"] = pitch.template_message(lead, agency["name"], data["report_url"],
+                                                   _market(c, row["search_id"]))
+        data["wa_number"] = pitch.wa_number(lead)
+        return data
 
     @app.get("/api/leads.csv")
     def export_leads(
