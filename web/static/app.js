@@ -521,12 +521,15 @@ function renderFunnel(f) {
   box.replaceChildren(...FUNNEL_STEPS.map(([key, label], i) => {
     const n = f[key] || 0;
     const base = i ? f[FUNNEL_STEPS[i - 1][0]] || 0 : 0;
-    const rate = i && base ? `${Math.round((n / base) * 100)}% с прошлого шага` : "";
+    const pct = i && base ? `${Math.round((n / base) * 100)}%` : "";
     const grew = state.funnel && n > (prev[key] || 0);
-    return el("li", { class: `funnel-step f-${key}${key === "won" ? " is-won" : ""}${grew ? " is-bump" : ""}` },
+    // хвост подписи прячется на узком экране, чтобы карточки не росли в высоту
+    const [head, note] = !i ? ["лидов", " в CRM"] : pct ? [pct, " с прошлого шага"] : ["—", ""];
+    return el("li", { class: `funnel-step f-${key}${key === "won" ? " is-won" : ""}${grew ? " is-bump" : ""}`,
+                      title: head + note },
       el("span", { class: "funnel-num", text: String(n) }),
       el("span", { class: "funnel-label", text: label }),
-      el("span", { class: "funnel-rate", text: i ? rate || "—" : "лидов в CRM" }),
+      el("span", { class: "funnel-rate" }, head, el("span", { class: "funnel-rate-note", text: note })),
     );
   }));
   state.funnel = f;

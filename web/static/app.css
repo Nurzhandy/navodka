@@ -765,7 +765,37 @@ input, select, textarea {
 .funnel-step.is-bump .funnel-num { animation: funnel-bump 0.9s ease; }
 @keyframes funnel-bump { 30% { color: var(--teal); transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .funnel-step.is-bump .funnel-num { animation: none; } }
+/* узко: все пять шагов остаются в одном ряду, только плотнее */
 @media (max-width: 760px) {
-  .funnel { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  .funnel { gap: 6px; }
+  .funnel-step { padding: 10px; }
+  .funnel-step + .funnel-step::before { left: -6px; width: 6px; }
+  .funnel-num { font-size: 20px; }
+  .funnel-label { font-size: 12px; align-items: flex-start; }
+  .funnel-label::before { margin-top: 4px; }
+  .funnel-rate { font-size: 11px; }
+  .funnel-rate-note { display: none; }
+}
+/* телефон: шаги идут списком сверху вниз, число — этап — процент в одной строке */
+@media (max-width: 520px) {
+  .funnel {
+    grid-template-columns: 1fr; gap: 0;
+    border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden;
+  }
+  .funnel-step {
+    grid-template-columns: 60px 1fr auto; align-items: center; gap: 10px;
+    padding: 9px 12px; border: 0; border-radius: 0;
+  }
+  .funnel-step + .funnel-step { border-top: 1px solid var(--line); }
   .funnel-step + .funnel-step::before { display: none; }
+  .funnel-num { font-size: 18px; text-align: right; }
+  .funnel-label { font-size: 14px; align-items: center; }
+  .funnel-label::before { margin-top: 0; }
+  .funnel-rate { font-size: 12px; text-align: right; }
+  .funnel-rate-note { display: inline; }
+}
+/* самые узкие телефоны: только процент, полный текст — в подсказке */
+@media (max-width: 400px) {
+  .funnel-label { white-space: nowrap; }
+  .funnel-rate-note { display: none; }
 }
