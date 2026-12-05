@@ -129,11 +129,13 @@ class ApifyInstagram:
         self.actor = _Actor(client, instagram.ACTOR_ID)
 
     def start(self, city: str, niche: str, limit: int) -> str:
-        n = instagram.per_query(limit)
+        sphere = segments.expert_sphere(niche)
+        qs = (instagram.queries(city, sphere.queries, sphere.queries_en) if sphere else instagram.queries(city))
+        n = instagram.per_query(limit, len(qs))
         runs = [
             self.actor.start({"search": q, "searchType": "user", "searchLimit": n}, n,
                              max_usd=n * instagram.PRICE_PER_PROFILE_USD * 1.5 + 0.05)
-            for q in instagram.queries(city)
+            for q in qs
         ]
         return json.dumps(runs)
 
@@ -248,8 +250,12 @@ def advance(database: Database, search_id: int, ctx: Context) -> None:
 
 def _places(s: Any, ctx: Context) -> list[dict[str, Any]] | None:
     """Места из 2ГИС; для готового сегмента (например «бренды одежды») — без тех, кто под него не подходит."""
-    if segments.is_instagram(s["niche"]):
-        return ctx.instagram.result(s["places_run"], s["city"], s["place_limit"]) if ctx.instagram else []
+    if segments.uses_instagram(s["niche"]):
+        items = ctx.instagram.result(s["places_run"], s["city"], s["place_limit"]) if ctx.instagram else []
+        sphere = segments.expert_sphere(s["niche"])
+        if sphere is None or items is None:
+            return items
+        return [raw for raw in items if segments.expert_ok(sphere, raw)]  # эксперт именно этой сферы
     items = ctx.places.result(s["places_run"], s["city"], s["place_limit"])
     if items is None or s["demo"]:
         return items
@@ -266,7 +272,7 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
 
     status = s["status"]
     if status == "queued":
-        source = ctx.instagram if segments.is_instagram(s["niche"]) else ctx.places
+        source = ctx.instagram if segments.uses_instagram(s["niche"]) else ctx.places
         if source is None:
             _fail(c, search_id, "Поиск в Instagram сейчас недоступен.")
             return
@@ -275,7 +281,7 @@ def _step(c: Conn, search_id: int, ctx: Context) -> None:
         status, s = "places", {**dict(s), "places_run": token}
 
     service = s["service"] or "site"
-    if service != "site":
+    if service != "site" or segments.is_expert(s["niche"]):  # у экспертов из Instagram нет карточки 2ГИС
         _service_step(c, s, status, ctx, service)
         return
 
@@ -319,7 +325,7 @@ def _service_step(c: Conn, s: Any, status: str, ctx: Context, service: str) -> N
         _update(c, s["id"], market=json.dumps(market_stats(leads, ctx.rules), ensure_ascii=False))
         branches = branch_counts(leads)
         leads = [lead for lead in leads if not is_chain(lead, branches, ctx.rules)]
-        if not SERVICES[service].needs_reviews:
+        if not SERVICES[service].needs_reviews or segments.is_expert(s["niche"]):
             _update(c, s["id"], found=len(items))
             _finish_service(c, s, service, leads, {}, set(), ctx.rules)
             return

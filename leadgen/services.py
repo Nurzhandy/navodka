@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from leadgen.config import Rules
-from leadgen.models import Lead
+from leadgen.models import Lead, host_of
+from leadgen.qualify import classify_url
 from leadgen.reviews import PAIN_KINDS, ReviewInsight, _plural, quotes_payload
 from leadgen.score import _by_threshold
 from leadgen.segments import is_digital
@@ -102,6 +103,9 @@ def _has_video(lead: Lead) -> bool:
     return video_links or any(k in lead.socials for k in VIDEO_CHANNELS)
 
 
+_BOOKING_HOSTS = ("zapis.kz", "dikidi", "yclients", "booking", "altegio", "easyweek", "fresha", "calendly",
+                  "setmore", "vagaro", "taplink.cc/booking")
+
 # фрилансер из Instagram продаёт услуги бизнесу, если об этом сказано в имени или шапке профиля
 _FREELANCE = re.compile(
     r"таргет|smm|смм|маркетолог|маркетинг|реклам|продвижен|сайт|лендинг|tilda|тильд|веб|web|дизайн|"
@@ -162,9 +166,80 @@ def _leadparser(lead: Lead, rules: Rules, today: date | None) -> Verdict | None:
     return Verdict(reason[0].upper() + reason[1:], min(100, 40 + contact + evidence), [])
 
 
+# --- эксперты из Instagram: нутрициологи, тренеры, преподаватели музыки ---
+
+_SELLS = re.compile(r"курс|марафон|консультац|запис|онлайн|программ|клиент|ученик|урок|занят|тренировк|"
+                    r"индивидуальн|групп|course|lesson|class|coaching|program|online|session|booking")
+_DM = re.compile(r"пиш|директ|direct|\bdm\b|whatsapp|ватсап|вацап|вотсап|в лс|личк|message|text me|жаз")
+_BOOKS = re.compile(r"запис|урок|занят|тренировк|консультац|пробн|lesson|class|session|booking|trial")
+
+
+def _expert_base(lead: Lead, rules: Rules) -> tuple[int, list[str]]:
+    """Аудитория эксперта: подписчики (есть кому продавать, но агентство ещё по карману), WhatsApp, продажи в шапке."""
+    followers = lead.followers or 0
+    parts = [f"{followers} подписчиков"]
+    score = 30
+    if 1000 <= followers < 20000:
+        score += 20
+    elif 20000 <= followers < 100000:
+        score += 15
+    elif followers >= 100000:
+        score += 5
+        parts[0] += " — крупный блогер"
+    else:
+        score += 10
+    text = f"{lead.name} {lead.bio}".lower().replace("ё", "е")
+    if _SELLS.search(text):
+        score += 10
+        parts.append("продаёт занятия или курсы")
+    if lead.whatsapp:
+        score += rules.contact_points["whatsapp"]
+        parts.append("WhatsApp в профиле")
+    return score, parts
+
+
+def _instagram_expert(service: str, lead: Lead, rules: Rules) -> Verdict | None:
+    """Эксперт из Instagram — лид ли он для услуги. Доказательство — в шапке профиля, отзывов 2ГИС у него нет."""
+    if service not in ("site", "chatbot", "booking", "smm", "aivideo"):
+        return None
+    base, parts = _expert_base(lead, rules)
+    text = f"{lead.name} {lead.bio}".lower().replace("ё", "е")
+    links = [c for c in (classify_url(u, rules) for u in lead.urls) if c]
+    if service == "site":
+        if any(kind == "real" for kind, _ in links):
+            return None
+        labels = sorted({label for _, label in links})
+        why = (f"Вместо сайта {', '.join(labels)} в шапке Instagram" if labels
+               else "Нет сайта: в шапке Instagram нет ссылки")
+        evidence = 15 if labels else 20
+    elif service == "chatbot":
+        if not _DM.search(text) and not lead.whatsapp:
+            return None
+        why = "Заявки принимает вручную — в директ или WhatsApp"
+        evidence = 20
+    elif service == "booking":
+        booking = any(any(b in (host_of(u) or "") for b in _BOOKING_HOSTS) for u in lead.urls)
+        if booking or not _BOOKS.search(text):
+            return None
+        why = "Записывает на занятия вручную — онлайн-записи в шапке нет"
+        evidence = 20
+    elif service == "smm":
+        followers = lead.followers or 0
+        if followers >= 10000:
+            return None
+        why = f"Эксперт в Instagram, но аудитория небольшая ({followers}) — блог не растёт"
+        evidence = 20 if followers < 3000 else 10
+    else:  # aivideo
+        why = "Эксперт в Instagram — AI-видео для Reels без съёмок"
+        evidence = 10
+    return Verdict(f"{why}; {', '.join(parts)}", min(100, base + evidence), [])
+
+
 def evaluate(service: str, lead: Lead, insight: ReviewInsight | None, rules: Rules,
              today: date | None = None) -> Verdict | None:
     """Лид ли этот бизнес для услуги агентства. None — нет признаков, что услуга ему нужна."""
+    if lead.place_id.startswith("ig:") and service != "leadparser":  # эксперт из Instagram
+        return _instagram_expert(service, lead, rules)
     if service == "smm":
         if lead.instagram or "instagram" in lead.socials:
             return None

@@ -244,12 +244,35 @@ function syncInstagramChoice() {
   }
 }
 
+// эксперты из Instagram: после «эксперты» появляется выбор сферы; услуги — только те, что эксперту нужны
+const EXPERTS_NICHE = "эксперты";
+const EXPERT_SERVICES = ["site", "chatbot", "booking", "smm", "aivideo"];
+const isExperts = (niche) => (niche || "").trim().toLowerCase().replace(/\s+/g, " ") === EXPERTS_NICHE;
+
+function syncExpertChoice() {
+  const f = $("#finder").elements;
+  const on = isExperts(f.niche.value);
+  $("#sphere-word").hidden = !on;
+  $("#sphere-wrap").hidden = !on;
+  [...f.service.options].forEach((o) => {
+    const svc = (state.me?.services || []).find((s) => s.key === o.value);
+    o.disabled = (svc && !svc.available) || (on && !EXPERT_SERVICES.includes(o.value));
+  });
+  if (!on) return;
+  if (!EXPERT_SERVICES.includes(f.service.value)) f.service.value = "site";
+  if (Number(f.limit.value) > 100) {
+    const fit = [...f.limit.options].map((o) => Number(o.value)).filter((n) => n <= 100).pop();
+    if (fit) f.limit.value = String(fit);
+  }
+}
+
 async function startSearch(e) {
   e.preventDefault();
   const f = e.currentTarget.elements;
   const body = {
     niche: f.niche.value.trim(), city: f.city.value.trim(), limit: Number(f.limit.value), service: f.service.value,
   };
+  if (isExperts(body.niche)) body.niche = `${EXPERTS_NICHE}: ${f.sphere.value}`;  // «эксперты: фитнес»
   try { localStorage.setItem("navodka-service", body.service); } catch { /* не страшно */ }
   const err = $("#finder-error");
   if (body.niche.length < 2) { err.textContent = FIELD_HINTS.niche; f.niche.focus(); return; }
@@ -1062,6 +1085,8 @@ function init() {
   $("#admin-close").addEventListener("click", () => $("#admin").close());
   $("#pricing-close").addEventListener("click", () => $("#pricing").close());
   $("#finder").elements.niche.addEventListener("change", syncInstagramChoice);
+  $("#finder").elements.niche.addEventListener("change", syncExpertChoice);
+  $("#finder").elements.niche.addEventListener("input", syncExpertChoice);
   $("#scrim").addEventListener("click", closeDrawer);
   $("#d-close").addEventListener("click", closeDrawer);
   $("#d-note").addEventListener("input", scheduleNote);

@@ -387,7 +387,19 @@ def create_app(
     def start_search(body: NewSearch, agency: Agency, c: DB) -> dict[str, Any]:
         if body.limit > max_limit:
             raise HTTPException(400, f"За один поиск можно проверить до {max_limit} мест")
-        if SERVICES[body.service].needs_reviews and ctx.reviews is None:
+        expert = segments.is_expert(body.niche)
+        if expert:
+            if ctx.instagram is None:
+                raise HTTPException(400, "Поиск экспертов в Instagram недоступен в демо-режиме.")
+            if body.service not in segments.EXPERT_SERVICES:
+                names = ", ".join(SERVICES[k].short.lower() for k in segments.EXPERT_SERVICES)
+                raise HTTPException(400, f"Экспертам из Instagram можно предложить: {names}.")
+            if body.limit > instagram_src.MAX_PROFILES:
+                raise HTTPException(400, f"В Instagram за один поиск — до {instagram_src.MAX_PROFILES} профилей.")
+        elif body.niche.lower().strip().startswith(segments.EXPERTS):  # «эксперты» без сферы
+            raise HTTPException(400, "Выберите сферу экспертов: " + ", ".join(
+                sp.label for sp in segments.SPHERES.values()) + ".")
+        if SERVICES[body.service].needs_reviews and ctx.reviews is None and not expert:
             raise HTTPException(400, "Эта услуга ищет клиентов по отзывам 2ГИС, а в демо-режиме они недоступны. "
                                      "Выберите сайт или Instagram.")
         if segments.is_instagram(body.niche):
@@ -408,7 +420,7 @@ def create_app(
                     raise HTTPException(400, f"В пробном поиске — до {billing.TRIAL_MAX_PLACES} мест.")
             elif acc.kind == "paid":
                 place_cap = acc.plan.places
-                needs_reviews = SERVICES[body.service].needs_reviews or segments.is_instagram(body.niche)
+                needs_reviews = SERVICES[body.service].needs_reviews or segments.uses_instagram(body.niche)
                 if needs_reviews and not acc.plan.reviews:
                     raise HTTPException(402, f"В тарифе «{acc.plan.name}» нет поиска по отзывам и в Instagram. "
                                              "Он есть в тарифах «Агентство» и «Студия».")

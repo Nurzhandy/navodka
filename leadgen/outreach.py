@@ -55,7 +55,11 @@ def owner_reason(lead: dict[str, Any], lang: str = "ru") -> str:
     """Причина отбора так, чтобы её можно было показать самому владельцу: без «плохой сайт» и внутренних меток."""
     reason = (lead.get("reason") or "").strip().rstrip(".")
     if lang in region.LANGS:
+        if _is_expert(lead):
+            return ""  # причину эксперта не переводим — сообщение обходится без неё
         return i18n.owner_reason(reason, lang, instagram_profile=str(lead.get("place_id") or "").startswith("ig:"))
+    if _is_expert(lead):  # эксперт из Instagram: главное наблюдение — до «;», дальше подписчики
+        return reason.split(";")[0].strip()
     if str(lead.get("place_id") or "").startswith("ig:") or reason.startswith("Фрилансер в Instagram"):
         return "Нашли ваш профиль в Instagram"
     if reason.startswith("Плохой сайт:"):
@@ -83,6 +87,8 @@ def _site_observation(reason: str) -> str:
 
 
 def first_message(lead: dict[str, Any], agency: str, lang: str = "ru") -> str:
+    if _is_expert(lead):
+        return _first_expert(lead, agency, lang)
     if lang in region.LANGS:
         return _first_gulf(lead, agency, lang)
     service = lead.get("service") or "site"
@@ -271,3 +277,69 @@ def _followup_gulf(lead: dict[str, Any], agency: str, lang: str) -> str:
     sign = f" It's {agency} again." if agency else ""
     return (f"{hello}{sign} We wrote to you a couple of days ago. If now isn't a good time, could you tell us "
             "who to contact or when to follow up?")
+
+
+# --- эксперты из Instagram: нутрициологи, тренеры, преподаватели музыки ---
+
+def _is_expert(lead: dict[str, Any]) -> bool:
+    """Эксперт из Instagram (не фрилансер под «парсер клиентов»): своей карточки в 2ГИС у него нет."""
+    if not str(lead.get("place_id") or "").startswith("ig:") or (lead.get("service") or "site") == "leadparser":
+        return False
+    return not str(lead.get("reason") or "").startswith("Фрилансер в Instagram")
+
+
+# услуга → (русский, английский, арабский); {seen} — что заметили в профиле
+_EXPERT_BODIES: dict[str, tuple[str, str, str]] = {
+    "site": (
+        "{seen} Делаем сайты для экспертов: программа, отзывы учеников, запись и оплата, кнопка WhatsApp. "
+        "Показать пару примеров?",
+        "We build websites for experts: your program, student reviews, booking and payment, a WhatsApp button. "
+        "Shall we show you a couple of examples?",
+        "نصمم مواقع للخبراء: برنامجكم وآراء المتدربين والحجز والدفع وزر واتساب. هل نريكم بعض الأمثلة؟",
+    ),
+    "chatbot": (
+        "Видим, что заявки вы принимаете в директ и WhatsApp вручную. Можем подключить чат-бота: он сразу "
+        "отвечает, рассказывает о занятиях и записывает — даже ночью. Рассказать, как это работает у других экспертов?",
+        "We see you take requests in DMs and WhatsApp manually. We can set up a chatbot that replies instantly, "
+        "explains your classes and books people in, even at night. Want to see how it works for other experts?",
+        "نرى أنكم تستقبلون الطلبات في الرسائل وواتساب يدوياً. يمكننا إعداد روبوت دردشة يرد فوراً ويشرح الحصص "
+        "ويحجز المواعيد حتى في الليل. هل تودون أن نريكم كيف يعمل لدى خبراء آخرين؟",
+    ),
+    "booking": (
+        "Видим, что на занятия вы записываете вручную. Можем сделать онлайн-запись: ученик сам выбирает время "
+        "и оплачивает, без долгой переписки. Показать, как это выглядит?",
+        "We see you book classes manually. We can add online booking: students pick a time and pay themselves, "
+        "no long back-and-forth. Shall we show you what it looks like?",
+        "نرى أنكم تحجزون الحصص يدوياً. يمكننا إضافة الحجز الإلكتروني: يختار المتدرب الوقت ويدفع بنفسه "
+        "بدون مراسلات طويلة. هل نريكم كيف يبدو؟",
+    ),
+    "smm": (
+        "Посмотрели ваш Instagram: контент экспертный, а аудитория пока небольшая. Ведём Instagram экспертов: "
+        "Reels, контент-план, прогрев к продажам. Интересно обсудить?",
+        "We looked at your Instagram: great expert content, but the audience is still small. We grow experts' "
+        "Instagram: Reels, a content plan, warming up followers to buy. Interested in a quick chat?",
+        "اطلعنا على حسابكم في إنستغرام: محتوى خبير لكن الجمهور ما زال صغيراً. ننمي حسابات الخبراء: ريلز "
+        "وخطة محتوى وتهيئة المتابعين للشراء. هل يهمكم الحديث؟",
+    ),
+    "aivideo": (
+        "Посмотрели ваш Instagram. Делаем короткие AI-видео для Reels — без съёмок, по вашим материалам. "
+        "Прислать пример для вашей сферы?",
+        "We looked at your Instagram. We make short AI videos for Reels, no filming, based on your materials. "
+        "Shall we send an example for your field?",
+        "اطلعنا على حسابكم في إنستغرام. نصنع فيديوهات قصيرة بالذكاء الاصطناعي لريلز بدون تصوير ومن موادكم. "
+        "هل نرسل لكم مثالاً في مجالكم؟",
+    ),
+}
+
+
+def _first_expert(lead: dict[str, Any], agency: str, lang: str) -> str:
+    i = {"en": 1, "ar": 2}.get(lang, 0)
+    service = lead.get("service") or "site"
+    seen = ""
+    if service == "site" and i == 0:
+        why = owner_reason(lead)
+        seen = ("Заметили, что в шапке Instagram у вас нет ссылки на сайт." if why.startswith("Нет сайта")
+                else f"Заметили в вашем Instagram: {_lower_first(why)}." if why else "")
+    body = _EXPERT_BODIES.get(service, _EXPERT_BODIES["site"])[i].format(seen=seen).strip()
+    hello = _gulf_hello(lead, agency, lang) if i else _hello(lead, agency)
+    return f"{hello}\n\n{body}"

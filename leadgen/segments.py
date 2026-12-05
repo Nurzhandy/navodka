@@ -84,7 +84,65 @@ _PARTS = {ALL.label: (AGENCIES, CLOTHING, SCHOOLS)}
 
 
 def is_instagram(niche: str) -> bool:
+    """Фрилансеры из Instagram — только под «парсер клиентов»."""
     return " ".join(niche.lower().split()) == INSTAGRAM_FREELANCERS
+
+
+# --- эксперты в Instagram: нутрициологи, тренеры, преподаватели музыки ---
+
+@dataclass(frozen=True)
+class Sphere:
+    key: str
+    label: str  # как в поле «ниша»: «эксперты: фитнес»
+    queries: tuple[str, ...]  # поиск профилей в Instagram, к каждому добавляется город
+    queries_en: tuple[str, ...]  # то же в городах залива
+    match: str  # регулярка по имени, шапке и категории профиля: эксперт именно этой сферы
+
+
+EXPERTS = "эксперты"
+SPHERES: dict[str, Sphere] = {s.key: s for s in (
+    Sphere("diet", "диета", ("нутрициолог", "диетолог", "коуч по питанию"),
+           ("nutritionist", "dietitian", "nutrition coach"),
+           r"нутрици|диетолог|питани|похуд|\bпп\b|рацион|nutri|diet|weight loss|тамақтан"),
+    Sphere("fitness", "фитнес", ("фитнес тренер", "персональный тренер", "онлайн тренер"),
+           ("fitness coach", "personal trainer", "online coach"),
+           r"фитнес|тренер|тренировк|трениров|пилатес|стретчинг|йога|fitness|trainer|coach|workout|pilates|yoga|жаттықтыр"),
+    Sphere("sport", "спорт", ("тренер по боксу", "тренер по плаванию", "тренер по футболу", "тренер по теннису"),
+           ("boxing coach", "swimming coach", "football coach", "tennis coach"),
+           r"тренер|бокс|плаван|футбол|теннис|борьб|единоборств|кикбокс|самбо|дзюдо|каратэ|спорт|"
+           r"coach|boxing|swim|football|soccer|tennis|martial|mma|sport|жаттықтыр"),
+    Sphere("guitar", "гитара", ("уроки гитары", "преподаватель гитары", "гитарист"),
+           ("guitar teacher", "guitar lessons", "guitarist"),
+           r"гитар|guitar"),
+    Sphere("violin", "скрипка", ("уроки скрипки", "преподаватель скрипки", "скрипач"),
+           ("violin teacher", "violin lessons", "violinist"),
+           r"скрипк|скрипач|violin|violinist|фидель"),
+)}
+EXPERT_SERVICES = ("site", "chatbot", "booking", "smm", "aivideo")  # без отзывов 2ГИС и рекламы в 2ГИС
+
+
+def expert_sphere(niche: str) -> Sphere | None:
+    """«эксперты: фитнес» → сфера «фитнес»; не эксперты — None."""
+    text = " ".join(niche.lower().replace("ё", "е").split())
+    if not text.startswith(EXPERTS):
+        return None
+    rest = text[len(EXPERTS):].strip(" :—-,")
+    return next((sp for sp in SPHERES.values() if rest in (sp.label, sp.key)), None)
+
+
+def is_expert(niche: str) -> bool:
+    return expert_sphere(niche) is not None
+
+
+def uses_instagram(niche: str) -> bool:
+    """Ищем не в 2ГИС, а в Instagram: фрилансеры и эксперты."""
+    return is_instagram(niche) or is_expert(niche)
+
+
+def expert_ok(sphere: Sphere, raw: dict[str, Any]) -> bool:
+    """Профиль — эксперт этой сферы, а не случайный аккаунт с похожим именем."""
+    text = " ".join(str(raw.get(k) or "") for k in ("name", "biography", "categoryPrimary", "address"))
+    return bool(re.search(sphere.match, text.lower().replace("ё", "е")))
 
 
 def find(niche: str) -> Segment | None:

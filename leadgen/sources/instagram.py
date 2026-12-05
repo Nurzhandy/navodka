@@ -21,15 +21,17 @@ PROFESSIONS = ("таргетолог", "smm специалист", "маркет
 PROFESSIONS_EN = ("media buyer", "smm specialist", "digital marketer", "web designer", "content creator")
 
 
-def queries(city: str) -> list[str]:
+def queries(city: str, professions: tuple[str, ...] = PROFESSIONS,
+            professions_en: tuple[str, ...] = PROFESSIONS_EN) -> list[str]:
+    """«профессия город» для поиска профилей; в заливе — по-английски."""
     from leadgen.region import gulf_city
 
     gulf = gulf_city(city)
-    return [f"{p} {gulf or city}".strip() for p in (PROFESSIONS_EN if gulf else PROFESSIONS)]
+    return [f"{p} {gulf or city}".strip() for p in (professions_en if gulf else professions)]
 
 
-def per_query(limit: int) -> int:
-    return max(1, math.ceil(limit / len(PROFESSIONS)))
+def per_query(limit: int, n: int = len(PROFESSIONS)) -> int:
+    return max(1, math.ceil(limit / n))
 
 
 def _int(value: Any) -> int | None:
