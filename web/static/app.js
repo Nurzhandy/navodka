@@ -216,6 +216,8 @@ async function enterApp(me) {
   try { saved = localStorage.getItem("navodka-service") || "site"; } catch { /* приватный режим */ }
   const ok = me.services.find((s) => s.key === saved && s.available);
   svc.value = ok ? saved : "site";
+  $("#sphere").replaceChildren(...(me.spheres || []).map((sp) => el("option", { value: sp.label, text: sp.title })));
+  syncExpertChoice();
 
   const sel = $("#limit");
   sel.replaceChildren(...LIMITS.filter((n) => n <= me.max_limit).map((n) => el("option", { value: n, text: String(n) })));
@@ -246,7 +248,8 @@ function syncInstagramChoice() {
 
 // эксперты из Instagram: после «эксперты» появляется выбор сферы; услуги — только те, что эксперту нужны
 const EXPERTS_NICHE = "эксперты";
-const EXPERT_SERVICES = ["site", "chatbot", "booking", "smm", "aivideo"];
+const INSTAGRAM_ONLY = ["launch"];  // услуги только для экспертов из Instagram
+const expertServices = () => state.me?.expert_services || [];
 const isExperts = (niche) => (niche || "").trim().toLowerCase().replace(/\s+/g, " ") === EXPERTS_NICHE;
 
 function syncExpertChoice() {
@@ -256,10 +259,15 @@ function syncExpertChoice() {
   $("#sphere-wrap").hidden = !on;
   [...f.service.options].forEach((o) => {
     const svc = (state.me?.services || []).find((s) => s.key === o.value);
-    o.disabled = (svc && !svc.available) || (on && !EXPERT_SERVICES.includes(o.value));
+    const expertOnly = INSTAGRAM_ONLY.includes(o.value);
+    o.disabled = (svc && !svc.available) || (on ? !expertServices().includes(o.value) : expertOnly);
+    if (svc && expertOnly) o.textContent = on ? svc.sell : `${svc.sell} (для экспертов)`;
   });
-  if (!on) return;
-  if (!EXPERT_SERVICES.includes(f.service.value)) f.service.value = "site";
+  if (!on) {
+    if (INSTAGRAM_ONLY.includes(f.service.value)) f.service.value = "site";
+    return;
+  }
+  if (!expertServices().includes(f.service.value)) f.service.value = expertServices()[0] || "site";
   if (Number(f.limit.value) > 100) {
     const fit = [...f.limit.options].map((o) => Number(o.value)).filter((n) => n <= 100).pop();
     if (fit) f.limit.value = String(fit);

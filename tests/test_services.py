@@ -19,7 +19,8 @@ BUSY = dict(reviews=250, rating=4.8, whatsapp="https://wa.me/77010000000", urls=
 
 
 def test_five_services():
-    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm", "aivideo", "aiads", "leadparser"]
+    assert list(SERVICES) == ["site", "chatbot", "booking", "reputation", "smm", "aivideo", "aiads", "leadparser",
+                              "launch"]
     assert SERVICES["chatbot"].sell == "чат-бота для WhatsApp"
 
 

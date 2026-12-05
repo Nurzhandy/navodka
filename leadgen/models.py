@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 log = logging.getLogger(__name__)
 
 _WHATSAPP_HOSTS = ("wa.me", "api.whatsapp.com")
-_MOBILE_PREFIXES = ("70", "74", "75", "76", "77")
+_MOBILE_PREFIXES = ("70", "74", "75", "76", "77")  # Казахстан; российские мобильные — +7 9xx
 
 
 @dataclass
@@ -86,7 +86,8 @@ def mobile_whatsapp(phone: str) -> str | None:
     if len(digits) == 11 and digits.startswith("8"):
         digits = "7" + digits[1:]
     # мобильные коды КЗ: 70x, 74x, 75x, 76x, 77x; городские — 71x, 72x (727 Алматы, 7172 Астана)
-    if len(digits) == 11 and digits[0] == "7" and digits[1:3] in _MOBILE_PREFIXES:
+    # мобильные России: +7 9xx; городские — 3xx, 4xx, 8xx (495 Москва, 812 Петербург)
+    if len(digits) == 11 and digits[0] == "7" and (digits[1:3] in _MOBILE_PREFIXES or digits[1] == "9"):
         return f"https://wa.me/{digits}"
     return None
 

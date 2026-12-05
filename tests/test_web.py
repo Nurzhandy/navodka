@@ -520,7 +520,8 @@ def test_review_services_unavailable_without_reviews(client):
     me = client.get("/api/me").json()
     available = {s["key"]: s["available"] for s in me["services"]}
     assert available == {"site": True, "chatbot": False, "booking": False, "reputation": False,
-                         "smm": True, "aivideo": True, "aiads": True, "leadparser": True}
+                         "smm": True, "aivideo": True, "aiads": True, "leadparser": True,
+                         "launch": True}
     r = search(client, service="booking")
     assert r.status_code == 400 and "отзывам" in r.json()["detail"]
 

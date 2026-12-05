@@ -93,32 +93,61 @@ def is_instagram(niche: str) -> bool:
 @dataclass(frozen=True)
 class Sphere:
     key: str
-    label: str  # как в поле «ниша»: «эксперты: фитнес»
+    label: str  # как в поле «ниша»: «эксперты: психология»
+    title: str  # в форме после «в сфере …» — родительный падеж
     queries: tuple[str, ...]  # поиск профилей в Instagram, к каждому добавляется город
     queries_en: tuple[str, ...]  # то же в городах залива
-    match: str  # регулярка по имени, шапке и категории профиля: эксперт именно этой сферы
+    match: str  # регулярка по имени, нику, шапке и категории: эксперт именно этой сферы
+    aliases: tuple[str, ...] = ()  # старые названия сфер — поиски, начатые до переименования
 
 
 EXPERTS = "эксперты"
+# Ниши инфобизнеса, которые не пересекаются: у каждой свои эксперты, свои продукты и своя аудитория.
 SPHERES: dict[str, Sphere] = {s.key: s for s in (
-    Sphere("diet", "диета", ("нутрициолог", "диетолог", "коуч по питанию"),
-           ("nutritionist", "dietitian", "nutrition coach"),
-           r"нутрици|диетолог|питани|похуд|\bпп\b|рацион|nutri|diet|weight loss|тамақтан"),
-    Sphere("fitness", "фитнес", ("фитнес тренер", "персональный тренер", "онлайн тренер"),
-           ("fitness coach", "personal trainer", "online coach"),
-           r"фитнес|тренер|тренировк|трениров|пилатес|стретчинг|йога|fitness|trainer|coach|workout|pilates|yoga|жаттықтыр"),
-    Sphere("sport", "спорт", ("тренер по боксу", "тренер по плаванию", "тренер по футболу", "тренер по теннису"),
-           ("boxing coach", "swimming coach", "football coach", "tennis coach"),
-           r"тренер|бокс|плаван|футбол|теннис|борьб|единоборств|кикбокс|самбо|дзюдо|каратэ|спорт|"
-           r"coach|boxing|swim|football|soccer|tennis|martial|mma|sport|жаттықтыр"),
-    Sphere("guitar", "гитара", ("уроки гитары", "преподаватель гитары", "гитарист"),
-           ("guitar teacher", "guitar lessons", "guitarist"),
-           r"гитар|guitar"),
-    Sphere("violin", "скрипка", ("уроки скрипки", "преподаватель скрипки", "скрипач"),
-           ("violin teacher", "violin lessons", "violinist"),
-           r"скрипк|скрипач|violin|violinist|фидель"),
+    Sphere("nutrition", "питание", "питания и похудения",
+           ("нутрициолог", "диетолог", "коуч по питанию"), ("nutritionist", "dietitian", "nutrition coach"),
+           r"нутрици|диетолог|питани|похуд|\bпп\b|рацион|nutri|diet|weight loss|тамақтан", ("диета",)),
+    Sphere("fitness", "фитнес и спорт", "фитнеса и спорта",
+           ("фитнес тренер", "персональный тренер", "онлайн тренер", "тренер по йоге"),
+           ("fitness coach", "personal trainer", "online coach", "yoga teacher"),
+           r"фитнес|тренер|тренировк|пилатес|стретчинг|йога|бокс|единоборств|спорт|"
+           r"fitness|trainer|coach|workout|pilates|yoga|boxing|sport|жаттықтыр", ("фитнес", "спорт")),
+    Sphere("psychology", "психология", "психологии и отношений",
+           ("психолог", "семейный психолог", "психотерапевт"), ("psychologist", "family therapist", "psychotherapist"),
+           r"психолог|психотерап|гештальт|кпт|травм|отношени|тревог|самооценк|psycholog|therap|counsel|психология"),
+    Sphere("coaching", "коучинг", "коучинга и личной эффективности",
+           ("коуч", "лайф коуч", "бизнес коуч", "наставник"), ("life coach", "business coach", "mentor"),
+           r"коуч|наставни|ментор|лайф|продуктивн|эффективн|мышлени|предназначени|coach|mentor|mindset"),
+    Sphere("beauty", "красота", "красоты (обучение мастеров)",
+           ("обучение косметологов", "обучение бровистов", "обучение маникюру", "обучение визажу"),
+           ("beauty academy", "brow training", "nail training", "makeup course"),
+           r"обучени|курс|академи|наставни|ученик|модел|косметолог|бров|ресниц|маникюр|ногт|визаж|"
+           r"academy|training|course|brow|lash|nail|makeup|beauty"),
+    Sphere("languages", "иностранные языки", "иностранных языков",
+           ("репетитор английского", "преподаватель английского", "курсы корейского", "репетитор китайского"),
+           ("english tutor", "arabic tutor", "language teacher"),
+           r"английск|англ\b|english|ielts|toefl|корейск|китайск|немецк|турецк|арабск|испанск|французск|"
+           r"репетитор|преподаватель язык|tutor|language|ағылшын"),
+    Sphere("music", "музыка", "музыки и вокала",
+           ("уроки вокала", "уроки гитары", "уроки фортепиано", "преподаватель музыки"),
+           ("vocal coach", "guitar teacher", "piano teacher", "music teacher"),
+           r"вокал|гитар|фортепиано|пианино|скрипк|барабан|укулеле|музык|vocal|singing|guitar|piano|violin|music",
+           ("гитара", "скрипка")),
+    Sphere("finance", "финансы", "финансов и инвестиций",
+           ("финансовый консультант", "инвестиции обучение", "финансовая грамотность"),
+           ("financial advisor", "investment coach", "personal finance"),
+           r"финанс|инвест|капитал|бюджет|пассивн\w* доход|акци|трейд|крипт|finance|invest|wealth|trading"),
+    Sphere("esoteric", "астрология и эзотерика", "астрологии и эзотерики",
+           ("астролог", "нумеролог", "таролог", "дизайн человека"),
+           ("astrologer", "numerologist", "tarot reader"),
+           r"астролог|нумеролог|таро|эзотер|дизайн человека|натальн|энергопрактик|astrolog|numerolog|tarot|esoter"),
+    Sphere("parenting", "дети и родители", "детского развития и родительства",
+           ("логопед", "детский психолог", "нейропсихолог", "подготовка к школе"),
+           ("speech therapist", "child psychologist", "early learning"),
+           r"логопед|нейропсихолог|детск|ребен|ребён|мам|родител|подготовк\w* к школе|развити|"
+           r"speech|child|kids|parent|montessori"),
 )}
-EXPERT_SERVICES = ("site", "chatbot", "booking", "smm", "aivideo")  # без отзывов 2ГИС и рекламы в 2ГИС
+EXPERT_SERVICES = ("launch", "site", "chatbot", "booking", "smm", "aivideo")  # без отзывов и рекламы 2ГИС
 
 
 def expert_sphere(niche: str) -> Sphere | None:
@@ -127,7 +156,7 @@ def expert_sphere(niche: str) -> Sphere | None:
     if not text.startswith(EXPERTS):
         return None
     rest = text[len(EXPERTS):].strip(" :—-,")
-    return next((sp for sp in SPHERES.values() if rest in (sp.label, sp.key)), None)
+    return next((sp for sp in SPHERES.values() if rest in (sp.label, sp.key, *sp.aliases)), None)
 
 
 def is_expert(niche: str) -> bool:

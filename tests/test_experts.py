@@ -25,9 +25,13 @@ def lead_of(p, city="Алматы"):
 
 
 @pytest.mark.parametrize("niche, key", [
-    ("эксперты: фитнес", "fitness"), ("Эксперты — гитара", "guitar"), ("эксперты скрипка", "violin"),
-    ("эксперты: диета", "diet"), ("эксперты: спорт", "sport"), ("эксперты", None), ("эксперты: вязание", None),
-    ("стоматология", None),
+    ("эксперты: фитнес и спорт", "fitness"), ("Эксперты — психология", "psychology"),
+    ("эксперты астрология и эзотерика", "esoteric"), ("эксперты: питание", "nutrition"),
+    ("эксперты: иностранные языки", "languages"),
+    # старые названия сфер — поиски до переименования
+    ("эксперты: гитара", "music"), ("эксперты: скрипка", "music"), ("эксперты: диета", "nutrition"),
+    ("эксперты: спорт", "fitness"), ("эксперты: фитнес", "fitness"),
+    ("эксперты", None), ("эксперты: вязание", None), ("стоматология", None),
 ])
 def test_sphere_from_niche(niche, key):
     sphere = segments.expert_sphere(niche)
@@ -36,7 +40,7 @@ def test_sphere_from_niche(niche, key):
 
 
 def test_expert_filter_by_sphere():
-    guitar = segments.SPHERES["guitar"]
+    guitar = segments.SPHERES["music"]
     assert segments.expert_ok(guitar, instagram.to_place(profile("aru", "Уроки гитары для взрослых"), "Алматы"))
     assert segments.expert_ok(guitar, instagram.to_place(profile("guitar_almaty", "Музыка"), "Алматы"))  # по нику
     assert not segments.expert_ok(guitar, instagram.to_place(profile("perfume", "Парфюм на разлив"), "Алматы"))
@@ -53,11 +57,36 @@ def test_apify_instagram_queries_per_sphere():
             return SimpleNamespace(id=f"r{len(started)}")
 
     ig = ApifyInstagram(SimpleNamespace(actor=lambda _id: Actor()))
-    assert json.loads(ig.start("Алматы", "эксперты: скрипка", 60)) == ["r1", "r2", "r3"]
-    assert started[0] == {"search": "уроки скрипки Алматы", "searchType": "user", "searchLimit": 20}
+    assert json.loads(ig.start("Алматы", "эксперты: психология", 60)) == ["r1", "r2", "r3"]
+    assert started[0] == {"search": "психолог Алматы", "searchType": "user", "searchLimit": 20}
     started.clear()
-    ig.start("Дубай", "эксперты: диета", 30)
+    ig.start("Дубай", "эксперты: питание", 30)
     assert started[0]["search"] == "nutritionist Dubai"
+
+
+def test_spheres_are_distinct():
+    labels = [sp.label for sp in segments.SPHERES.values()]
+    assert len(labels) == len(set(labels)) >= 8
+    assert "фитнес и спорт" in labels and "спорт" not in labels and "гитара" not in labels
+    queries = [q for sp in segments.SPHERES.values() for q in sp.queries]
+    assert len(queries) == len(set(queries))  # одна и та же профессия не ищется в двух сферах
+
+
+@pytest.mark.parametrize("bio, followers, start", [
+    ("Психолог. Консультации онлайн, запись в директ", 5000, "Продаёт только личное время"),
+    ("Нутрициолог. Курс «Минус 5 кг» — старт потока 1 июня", 12000, "Уже продаёт курсы"),
+    ("Мама двоих детей, путешествия", 8000, "Есть аудитория, но ничего не продаёт"),
+])
+def test_launch_service_for_experts(bio, followers, start):
+    v = evaluate("launch", lead_of(profile("a", bio, followers=followers)), None, RULES)
+    assert v.reason.startswith(start)
+
+
+def test_launch_ranks_personal_time_above_existing_courses():
+    personal = evaluate("launch", lead_of(profile("a", "Психолог. Консультации", followers=5000)), None, RULES)
+    courses = evaluate("launch", lead_of(profile("b", "Психолог. Курс по самооценке", followers=5000)), None, RULES)
+    assert personal.score > courses.score
+    assert evaluate("launch", lead_of(profile("c", "Психолог. Консультации", followers=300)), None, RULES) is None
 
 
 def test_site_service_for_experts():
@@ -93,6 +122,8 @@ def test_expert_drafts_talk_about_instagram_not_2gis():
                                   "Альфа")
     assert site.startswith("Здравствуйте, Ару | фитнес! Это Альфа.")
     assert "нет ссылки на сайт" in site and "2ГИС" not in site
+    launch = outreach.first_message(expert_dict("launch", "Продаёт только личное время — консультации; 5000"), "А")
+    assert "упираются в ваше время" in launch and "онлайн-продукт" in launch
     for svc in segments.EXPERT_SERVICES:
         text = outreach.first_message(expert_dict(svc, "Что-то; 4000 подписчиков"), "Альфа")
         assert "2ГИС" not in text and "карточк" not in text
@@ -124,6 +155,16 @@ def test_expert_search_end_to_end(tmp_path):
     assert site["status"] == "done" and site["leads"] == 1  # сайт для эксперта — без проверки карточки 2ГИС
     reasons = {x["service"]: x["reason"] for x in c.get("/api/leads").json()["leads"]}
     assert reasons["site"].startswith("Вместо сайта WhatsApp")
+
+
+def test_launch_only_for_experts(tmp_path):
+    c = make_client(tmp_path, instagram=FakePlaces(items=[]))
+    register(c)
+    r = search(c, service="launch")
+    assert r.status_code == 400 and "экспертов" in r.json()["detail"]
+    me = c.get("/api/me").json()
+    assert me["expert_services"][0] == "launch" and {"label": "психология", "title": "психологии и отношений"} \
+        in me["spheres"]
 
 
 def test_experts_unavailable_without_instagram(tmp_path):

@@ -133,3 +133,17 @@ def queries_for(queries: list[str], city: str) -> list[str]:
         if t not in out:
             out.append(t)
     return out
+
+
+# --- Россия: тексты на русском, как в Казахстане; отличается только страна в подсказке для AI ---
+
+RUSSIAN_CITIES = ("москва", "санкт-петербург", "петербург", "спб", "новосибирск", "екатеринбург", "казань",
+                  "нижний новгород", "красноярск", "челябинск", "самара", "уфа", "ростов-на-дону", "краснодар",
+                  "омск", "воронеж", "пермь", "волгоград", "сочи", "тюмень")
+
+
+def is_russia_lead(lead: dict[str, Any]) -> bool:
+    """Карточка на 2gis.ru или российский город."""
+    if host_matches(host_of(str(lead.get("twogis_url") or "")), "2gis.ru"):
+        return True
+    return _key(str(lead.get("city") or "")) in RUSSIAN_CITIES

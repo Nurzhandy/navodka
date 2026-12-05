@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, field_validator
 from leadgen import outreach, pitch, region, segments
 from leadgen.config import Settings, load_rules, load_settings
 from leadgen.services import DEFAULT as DEFAULT_SERVICE
-from leadgen.services import SERVICES
+from leadgen.services import INSTAGRAM_ONLY, SERVICES
 from leadgen.site_audit import Fetch, http_fetch
 from leadgen.sources import instagram as instagram_src
 from web import auth, billing, report
@@ -279,6 +279,8 @@ def create_app(
                         "admin": acc.kind == "owner"},
             "max_limit": max_limit, "statuses": STATUS_LABELS,
             "ai": ai_client is not None or pitch.ai_available(),
+            "spheres": [{"label": sp.label, "title": sp.title} for sp in segments.SPHERES.values()],
+            "expert_services": list(segments.EXPERT_SERVICES),
             "services": [{"key": sv.key, "sell": sv.sell, "short": sv.short,
                           "available": ctx.reviews is not None or not sv.needs_reviews} for sv in SERVICES.values()],
         }
@@ -399,6 +401,9 @@ def create_app(
         elif body.niche.lower().strip().startswith(segments.EXPERTS):  # «эксперты» без сферы
             raise HTTPException(400, "Выберите сферу экспертов: " + ", ".join(
                 sp.label for sp in segments.SPHERES.values()) + ".")
+        elif body.service in INSTAGRAM_ONLY:
+            raise HTTPException(400, "Запуск инфопродукта Наводка ищет среди экспертов: выберите нишу «эксперты» "
+                                     "и сферу.")
         if SERVICES[body.service].needs_reviews and ctx.reviews is None and not expert:
             raise HTTPException(400, "Эта услуга ищет клиентов по отзывам 2ГИС, а в демо-режиме они недоступны. "
                                      "Выберите сайт или Instagram.")

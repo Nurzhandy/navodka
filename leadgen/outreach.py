@@ -290,6 +290,16 @@ def _is_expert(lead: dict[str, Any]) -> bool:
 
 # услуга → (русский, английский, арабский); {seen} — что заметили в профиле
 _EXPERT_BODIES: dict[str, tuple[str, str, str]] = {
+    "launch": (
+        "{seen} Помогаем экспертам упаковать знания в онлайн-продукт — курс, марафон или наставничество — "
+        "и продать его своей аудитории: от идеи и прогрева до вебинара и оплат. "
+        "Можем коротко прикинуть, какой продукт подойдёт именно вам?",
+        "{seen} We help experts turn their knowledge into an online product — a course, a challenge or mentoring — "
+        "and sell it to their audience, from the idea and warm-up to the webinar and payments. "
+        "Shall we quickly figure out which product would suit you?",
+        "{seen} نساعد الخبراء على تحويل معرفتهم إلى منتج رقمي — دورة أو تحدٍّ أو إرشاد — وبيعه لجمهورهم، "
+        "من الفكرة والتهيئة حتى الندوة والمدفوعات. هل نفكر معاً باختصار في المنتج المناسب لكم؟",
+    ),
     "site": (
         "{seen} Делаем сайты для экспертов: программа, отзывы учеников, запись и оплата, кнопка WhatsApp. "
         "Показать пару примеров?",
@@ -336,6 +346,17 @@ def _first_expert(lead: dict[str, Any], agency: str, lang: str) -> str:
     i = {"en": 1, "ar": 2}.get(lang, 0)
     service = lead.get("service") or "site"
     seen = ""
+    if service == "launch":
+        why = owner_reason(lead) if i == 0 else ""
+        if why.startswith("Уже продаёт"):
+            seen = "Видим, что вы уже продаёте обучение."
+        elif why.startswith("Продаёт только личное время"):
+            seen = "Видим, что вы работаете с клиентами лично — консультации и занятия упираются в ваше время."
+        elif i == 0:
+            seen = "Посмотрели ваш Instagram: аудитория есть, а своего онлайн-продукта пока нет."
+        else:
+            seen = ("We looked at your Instagram: you have an audience." if i == 1
+                    else "اطلعنا على حسابكم في إنستغرام: لديكم جمهور.")
     if service == "site" and i == 0:
         why = owner_reason(lead)
         seen = ("Заметили, что в шапке Instagram у вас нет ссылки на сайт." if why.startswith("Нет сайта")

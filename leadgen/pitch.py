@@ -163,6 +163,8 @@ OFFERS = {
     "aivideo": "Делаем AI-видео для Reels и TikTok без съёмочной группы — за пару дней.",
     "aiads": "Делаем AI-видеокреативы для таргета: реклама заметнее и дешевле статичных баннеров.",
     "leadparser": "Находим бизнесы, которым прямо сейчас нужны ваши услуги, — с доказательством из отзывов 2ГИС.",
+    "launch": "Упаковываем вашу экспертизу в онлайн-продукт — курс, марафон или наставничество — "
+              "и запускаем продажи вашей аудитории: прогрев, вебинар, продающие страницы, приём оплат.",
 }
 
 
@@ -184,6 +186,10 @@ OFFERS_GULF: dict[str, tuple[str, str]] = {
               "نصنع إعلانات فيديو بالذكاء الاصطناعي للاستهداف: أكثر لفتاً للنظر وأرخص من الصور الثابتة."),
     "leadparser": ("We find businesses that need your services right now, with proof from 2GIS reviews.",
                    "نجد الأنشطة التي تحتاج خدماتكم الآن، مع دليل من تقييمات 2GIS."),
+    "launch": ("We turn your expertise into an online product — a course, a challenge or mentoring — and launch "
+               "sales to your audience: warm-up, webinar, sales pages and payments.",
+               "نحوّل خبرتكم إلى منتج رقمي — دورة أو تحدٍّ أو إرشاد — ونطلق مبيعاته لجمهوركم: تهيئة وندوة "
+               "وصفحات بيع واستقبال المدفوعات."),
 }
 
 
@@ -270,7 +276,8 @@ def ai_message(lead: dict[str, Any], agency: str, report_url: str, market: dict[
         "черновик": template_message(lead, agency, report_url, market, lang if gulf else "ru"),
     }
     language = _LANGUAGES.get(lang, _LANGUAGES["ru"])
-    country = "страна Персидского залива, пиши в местной деловой манере" if gulf else "Казахстан"
+    country = ("страна Персидского залива, пиши в местной деловой манере" if gulf
+               else "Россия" if region.is_russia_lead(lead) else "Казахстан")
     try:
         response = client.messages.create(
             model=AI_MODEL,

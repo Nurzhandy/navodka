@@ -39,7 +39,10 @@ SERVICES: dict[str, Service] = {s.key: s for s in (
     Service("aivideo", "AI-видео для соцсетей", "AI-видео", needs_reviews=False),
     Service("aiads", "AI-видео для таргета", "AI-таргет", needs_reviews=False),
     Service("leadparser", "парсер клиентов", "Парсер", needs_reviews=False),
+    # только для экспертов из Instagram: создать инфопродукт (курс, марафон, гайд) и продать его аудитории
+    Service("launch", "запуск инфопродукта", "Запуск", needs_reviews=False),
 )}
+INSTAGRAM_ONLY = ("launch",)  # услуги без карточки 2ГИС — ищем только экспертов
 VIDEO_CHANNELS = ("tiktok", "youtube")
 DEFAULT = "site"
 
@@ -171,6 +174,13 @@ def _leadparser(lead: Lead, rules: Rules, today: date | None) -> Verdict | None:
 _SELLS = re.compile(r"курс|марафон|консультац|запис|онлайн|программ|клиент|ученик|урок|занят|тренировк|"
                     r"индивидуальн|групп|course|lesson|class|coaching|program|online|session|booking")
 _DM = re.compile(r"пиш|директ|direct|\bdm\b|whatsapp|ватсап|вацап|вотсап|в лс|личк|message|text me|жаз")
+# уже продаёт инфопродукт — значит, запуски делает (агентству — продюсирование следующего)
+_INFOPRODUCT = re.compile(r"курс|марафон|интенсив|вебинар|гайд|чек-лист|чеклист|поток|клуб|школа|академи|"
+                          r"мастер-класс|воркшоп|практикум|наставничеств|менторств|"
+                          r"course|marathon|webinar|guide|masterclass|workshop|academy|bootcamp|program")
+# продаёт своё время: консультации, личные сессии, индивидуальные занятия — потолок дохода
+_PERSONAL = re.compile(r"консультац|сесси|индивидуальн|персональн|личн\w* (работ|прием|приём)|"
+                       r"запис|урок|занят|тренировк|сопровожд|разбор|consult|session|1:1|one-on-one|private")
 _BOOKS = re.compile(r"запис|урок|занят|тренировк|консультац|пробн|lesson|class|session|booking|trial")
 
 
@@ -200,12 +210,27 @@ def _expert_base(lead: Lead, rules: Rules) -> tuple[int, list[str]]:
 
 def _instagram_expert(service: str, lead: Lead, rules: Rules) -> Verdict | None:
     """Эксперт из Instagram — лид ли он для услуги. Доказательство — в шапке профиля, отзывов 2ГИС у него нет."""
-    if service not in ("site", "chatbot", "booking", "smm", "aivideo"):
+    if service not in ("launch", "site", "chatbot", "booking", "smm", "aivideo"):
         return None
     base, parts = _expert_base(lead, rules)
     text = f"{lead.name} {lead.bio}".lower().replace("ё", "е")
     links = [c for c in (classify_url(u, rules) for u in lead.urls) if c]
-    if service == "site":
+    if service == "launch":
+        followers = lead.followers or 0
+        if followers < 1000:  # продавать инфопродукт пока некому
+            return None
+        if _INFOPRODUCT.search(text):
+            why = "Уже продаёт курсы или марафоны — можно продюсировать следующий запуск"
+            evidence = 5
+        elif _PERSONAL.search(text):
+            why = "Продаёт только личное время — консультации и занятия, своего инфопродукта нет"
+            evidence = 25
+        else:
+            why = "Есть аудитория, но ничего не продаёт — инфопродукта нет"
+            evidence = 15
+        if 3000 <= followers < 100000:
+            evidence += 5  # аудитория, на которой запуск окупается
+    elif service == "site":
         if any(kind == "real" for kind, _ in links):
             return None
         labels = sorted({label for _, label in links})

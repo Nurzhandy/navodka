@@ -62,6 +62,10 @@ def test_instagram_queries_in_english_for_gulf():
     ("+973 1711 0567", None),
     ("00971501234567", "https://wa.me/971501234567"),
     ("+7 701 123 45 67", "https://wa.me/77011234567"),  # Казахстан по-прежнему
+    ("+7 981 336-36-58", "https://wa.me/79813363658"),  # Россия, мобильный
+    ("8 (916) 123-45-67", "https://wa.me/79161234567"),
+    ("+7 495 320-47-54", None),  # Москва, городской
+    ("+7 812 614-80-91", None),  # Петербург, городской
 ])
 def test_gulf_mobile_numbers_get_whatsapp(phone, expected):
     assert mobile_whatsapp(phone) == expected
@@ -264,3 +268,11 @@ def test_russian_quotes_skipped_in_english_and_arabic():
     only_ru = gulf_lead(service="chatbot", pain_quotes=quotes[:1])
     text = outreach.first_message(only_ru, "A", "en")
     assert not CYRILLIC.search(text) and "hard to reach you" in text
+
+
+def test_russia_lead():
+    assert region.is_russia_lead({"twogis_url": "https://2gis.ru/moscow/firm/1", "city": ""})
+    assert region.is_russia_lead({"city": "Санкт-Петербург"})
+    assert not region.is_russia_lead({"twogis_url": "https://2gis.kz/almaty/firm/1", "city": "Алматы"})
+    assert region.message_langs({"city": "Москва"}) == ("ru",)
+    assert segments.queries("стоматология", "Москва") == ["стоматология"]
