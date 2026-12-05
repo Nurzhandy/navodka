@@ -86,7 +86,9 @@ def _pain_reason(insight: ReviewInsight, kinds: tuple[str, ...]) -> tuple[str, i
 
 
 # в рекламном тексте есть конкретное предложение — значит, рекламу делают всерьёз и считают отдачу
-_OFFER = re.compile(r"скидк|акци|рассрочк|бесплатн|подар|кешбэк|\d\s*%|\d\s*(₸|тг|тенге)")
+_OFFER = re.compile(r"скидк|акци|рассрочк|бесплатн|подар|кешбэк|\d\s*%|\d\s*(₸|тг|тенге)"
+                    r"|discount|\boff\b|free|offer|cashback|installment|\b(aed|qar|omr|bhd|sar)\b"
+                    r"|خصم|عرض|مجان|هدية", re.I)
 
 
 def _card_score(lead: Lead, rules: Rules, evidence: int) -> int:

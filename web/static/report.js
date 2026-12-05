@@ -13,7 +13,7 @@ if (btn) {
       thanks.hidden = false;
     } catch {
       btn.disabled = false;
-      btn.textContent = "Не получилось — попробуйте ещё раз";
+      btn.textContent = btn.dataset.retry || "Не получилось — попробуйте ещё раз";
     }
   });
 }

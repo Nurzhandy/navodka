@@ -12,6 +12,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from leadgen import region
+
 
 @dataclass(frozen=True)
 class Segment:
@@ -21,19 +23,23 @@ class Segment:
     include: str = ""  # если задана — место должно ей соответствовать (поиск 2ГИС по таким запросам шумный)
 
 
-_STATE = r"\bкгу\b|\bгу\b|\bгкп\b|\bгккп\b|\bргп\b|государствен|акимат"
+_STATE = (r"\bкгу\b|\bгу\b|\bгкп\b|\bгккп\b|\bргп\b|государствен|акимат"
+          r"|government|ministry|municipality|حكومي|وزارة|بلدية")  # залив: карточки по-английски и по-арабски
 
 AGENCIES = Segment(
     "агентства",
     ("рекламное агентство", "маркетинговое агентство", "агентство недвижимости", "туристическое агентство"),
     _STATE + r"|кадров|рекрут|страхов|коллектор|ритуал|похорон|брачн|охран|нотари|юридическ|банк"
     # рекламные «агентства», которые на деле печатают и делают вывески, — не покупатели видео
-    r"|полиграф|рекламных конструкций|наружн\w* реклам|световая реклама|печатн|оценк\w* собственн|картограф|2гис",
+    r"|полиграф|рекламных конструкций|наружн\w* реклам|световая реклама|печатн|оценк\w* собственн|картограф|2гис"
+    r"|recruit|staffing|manpower|insurance|printing|signage|\bsigns\b|typing cent|pro services|legal|lawyer"
+    r"|توظيف|تأمين|طباعة|لافتات",
 )
 CLOTHING = Segment(
     "бренды одежды",
     ("бренд одежды", "шоурум одежды", "дизайнер одежды", "магазин одежды"),
-    _STATE + r"|секонд|second|комисси|ремонт одежды|химчист|спецодежд|униформ|рынок|базар|оптов",
+    _STATE + r"|секонд|second|комисси|ремонт одежды|химчист|спецодежд|униформ|рынок|базар|оптов"
+    r"|thrift|tailor|alteration|laundry|dry clean|uniform|wholesale|souq|خياط|مغسلة|جملة",
 )
 SCHOOLS = Segment(
     "современные школы",
@@ -42,7 +48,9 @@ SCHOOLS = Segment(
     _STATE + r"|общеобразовательн|школа-гимназия|школа-лицей|детск\w* сад|ясли|колледж|университет|"
     r"институт|автошкол|№\s*\d|школа\s+\d"
     # «учебные центры» салонов красоты и курсы охраны труда — не то
-    r"|ногт|маникюр|барбер|парикмахер|косметик|студия красоты|охран|рабочим профессиям|спортивн\w* секци",
+    r"|ногт|маникюр|барбер|парикмахер|косметик|студия красоты|охран|рабочим профессиям|спортивн\w* секци"
+    r"|nursery|kindergarten|college|university|institute|driving|public school|nail|beauty|safety"
+    r"|حضانة|جامعة|كلية|قيادة",
 )
 # Кто продаёт услуги малому бизнесу и кому нужны клиенты: веб-студии, SMM, маркетинг, таргет, видео.
 # Фрилансеров в 2ГИС мало — они попадают сюда, когда зарегистрированы как ИП или частный специалист.
@@ -50,13 +58,16 @@ DIGITAL_RUBRICS = (
     r"разработка и продвижение сайтов|реклама в интернете|реклама в сми|рекламн\w* (агентств|компани)|маркетинг|"
     r"автоматизация бизнес|разработка мобильных|программное обеспечение|pr и связи|дизайн рекламы|"
     r"видеосъемк|видеопродакшн|smm|digital|веб-студи|web|таргет|агентств|media|медиа"
+    r"|advertising|marketing|software|\bit\b|design|production|seo|social|agency|تسويق|إعلان|دعاية|برمجيات|تصميم|مواقع"
 )
 DIGITAL = Segment(
     "digital-агентства и фрилансеры",
     ("разработка сайтов", "веб-студия", "SMM агентство", "маркетинговое агентство", "таргетолог"),
     _STATE + r"|полиграф|печат|оценк\w* собственн|картограф|2гис|исследовательск|институт|социологич|"
     r"ремонт компьютер|бухгалтер|школ|детск\w* сад|research|социальн|damu|"
-    r"недвижим|туристич|турагент|кадров|рекрут|страхов|брачн|ритуал",  # «агентства», которые бизнесу не продают
+    r"недвижим|туристич|турагент|кадров|рекрут|страхов|брачн|ритуал"  # «агентства», которые бизнесу не продают
+    r"|printing|research|real estate|travel|tour|recruit|insurance|computer repair|accounting|school"
+    r"|طباعة|عقار|سفر|سياحة",
     include=DIGITAL_RUBRICS,
 )
 ALL = Segment(
@@ -80,15 +91,15 @@ def find(niche: str) -> Segment | None:
     return SEGMENTS.get(" ".join(niche.lower().split()))
 
 
-def queries(niche: str) -> list[str]:
+def queries(niche: str, city: str = "") -> list[str]:
+    """Запросы в 2ГИС; в городах залива — по-английски (см. leadgen/region.py)."""
     segment = find(niche)
-    return list(segment.queries) if segment else [niche]
+    return region.queries_for(list(segment.queries) if segment else [niche], city)
 
 
-def per_query(niche: str, limit: int) -> int | None:
+def per_query(niche: str, limit: int, city: str = "") -> int | None:
     """Делим лимит между запросами, чтобы первый запрос не съел все места."""
-    segment = find(niche)
-    return math.ceil(limit / len(segment.queries)) if segment else None
+    return math.ceil(limit / len(queries(niche, city))) if find(niche) else None
 
 
 def _text(raw: dict[str, Any]) -> str:
@@ -114,7 +125,7 @@ def allowed(niche: str, raw: dict[str, Any]) -> bool:
         return _segment_ok(segment, text)
     # смешанный сегмент: оставляем, если место проходит фильтр хотя бы одного «своего» сегмента
     query = str(raw.get("searchQuery") or raw.get("query") or "").lower()
-    own = [p for p in parts if query in p.queries]
+    own = [p for p in parts if query in p.queries or query in map(region.translate_query, p.queries)]
     return any(_segment_ok(p, text) for p in own) if own else all(_segment_ok(p, text) for p in parts)
 
 

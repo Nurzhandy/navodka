@@ -17,8 +17,15 @@ MAX_PROFILES = 100  # дороже 2ГИС в 5 раз — держим поис
 PROFESSIONS = ("таргетолог", "smm специалист", "маркетолог", "создание сайтов", "мобилограф")
 
 
+# в заливе профили ищем по-английски
+PROFESSIONS_EN = ("media buyer", "smm specialist", "digital marketer", "web designer", "content creator")
+
+
 def queries(city: str) -> list[str]:
-    return [f"{p} {city}".strip() for p in PROFESSIONS]
+    from leadgen.region import gulf_city
+
+    gulf = gulf_city(city)
+    return [f"{p} {gulf or city}".strip() for p in (PROFESSIONS_EN if gulf else PROFESSIONS)]
 
 
 def per_query(limit: int) -> int:

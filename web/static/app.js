@@ -21,6 +21,7 @@ const state = {
   lastFocus: null,
   authMode: "login",
   pitch: null,         // {leadId, number} — сообщение в карточке
+  langs: {},           // leadId → язык сообщения для бизнеса в заливе: "en" | "ar"
 };
 
 const LIMITS = [50, 100, 200, 300, 500];
@@ -750,8 +751,12 @@ function whatsappWithText(url, text) {
 async function renderOutreach(lead) {
   const same = state.draft && state.draft.leadId === lead.id;
   let data;
-  try { data = await api(`/api/leads/${lead.id}/draft`); } catch (ex) { $("#d-out-hint").textContent = ex.message; return; }
+  const wanted = state.langs[lead.id];
+  const url = `/api/leads/${lead.id}/draft` + (wanted ? `?lang=${encodeURIComponent(wanted)}` : "");
+  try { data = await api(url); } catch (ex) { $("#d-out-hint").textContent = ex.message; return; }
   if (!state.open || state.open.id !== lead.id) return;  // карточку уже закрыли или открыли другую
+  state.langs[lead.id] = data.lang;
+  paintLangs(data);
   const kind = same && state.draft.dirty ? state.draft.kind : data.suggest;
   const text = same && state.draft.dirty && state.draft.kind === kind ? state.draft.text : data[kind];
   state.draft = { leadId: lead.id, data, kind, text, dirty: same && state.draft.dirty,
@@ -785,6 +790,31 @@ function paintOutreach(lead) {
     : d.data.followups >= d.data.followups_max ? "Вы уже дважды напомнили о себе. Если ответа нет — переведите лид в «Отказ»." : "";
   $("#d-snooze").hidden = !(lead.status === "contacted" && lead.remind_at);
   $("#d-sent").textContent = d.kind === "followup" ? "Отметить: напомнил" : "Отметить: отправил";
+}
+
+// залив: черновик и разбор на английском или арабском
+function paintLangs(data) {
+  const box = $("#d-langs");
+  const langs = (data && data.langs) || [];
+  box.hidden = langs.length < 2;
+  box.querySelectorAll("[data-lang]").forEach((b) => {
+    b.hidden = !langs.includes(b.dataset.lang);
+    b.setAttribute("aria-pressed", String(b.dataset.lang === data.lang));
+  });
+  if (langs.length > 1) $("#d-pitch-kk").hidden = true;  // казахский — только для Казахстана
+}
+
+function isGulfDraft() {
+  return Boolean(state.draft && state.draft.data && (state.draft.data.langs || []).length > 1);
+}
+
+function switchLang(lang) {
+  const lead = state.open;
+  if (!lead || state.langs[lead.id] === lang) return;
+  state.langs[lead.id] = lang;
+  if (state.pitch && state.pitch.leadId === lead.id) { makePitch({ lang }); return; }
+  if (state.draft) state.draft.dirty = false;
+  renderOutreach(lead);
 }
 
 function switchKind(kind) {
@@ -920,8 +950,11 @@ async function makePitch(opts = {}, button = $("#d-pitch-go")) {
   button.setAttribute("aria-busy", "true");
   if (opts.ai || opts.lang === "kk") button.textContent = "Claude пишет…";
   try {
-    const res = await api(`/api/leads/${lead.id}/pitch`, { method: "POST", body: opts });
+    const body = { ...opts };
+    if (!body.lang && state.langs[lead.id]) body.lang = state.langs[lead.id];
+    const res = await api(`/api/leads/${lead.id}/pitch`, { method: "POST", body });
     if (state.open !== lead) return;
+    if (res.lang && res.lang !== "kk") state.langs[lead.id] = res.lang;
     Object.assign(lead, res.lead);
     state.pitch = { leadId: lead.id, number: res.wa_number };
     if (!state.draft || state.draft.leadId !== lead.id) {
@@ -933,7 +966,8 @@ async function makePitch(opts = {}, button = $("#d-pitch-go")) {
     report.href = res.report_url;
     report.hidden = false;
     $("#d-pitch-ai").hidden = !state.me.ai;
-    $("#d-pitch-kk").hidden = !state.me.ai;
+    $("#d-pitch-kk").hidden = !state.me.ai || isGulfDraft();
+    if (isGulfDraft()) paintLangs({ ...state.draft.data, lang: state.langs[lead.id] });
     $("#d-pitch-go").textContent = "Собрать заново";
     if ((opts.ai || opts.lang === "kk") && !res.ai) toast("AI сейчас недоступен — оставили шаблон");
     paintOutreach(lead);
@@ -1072,6 +1106,10 @@ function init() {
   $("#d-pitch-go").addEventListener("click", () => makePitch({}));
   $("#d-pitch-ai").addEventListener("click", (e) => makePitch({ ai: true }, e.currentTarget));
   $("#d-pitch-kk").addEventListener("click", (e) => makePitch({ ai: true, lang: "kk" }, e.currentTarget));
+  $("#d-langs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lang]");
+    if (b) switchLang(b.dataset.lang);
+  });
   setInterval(watchSignals, 6000);
 
   api("/api/me").then(

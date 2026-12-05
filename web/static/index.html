@@ -125,6 +125,10 @@
         <option value="Астана"><option value="Алматы"><option value="Шымкент"><option value="Караганда">
         <option value="Актобе"><option value="Атырау"><option value="Павлодар"><option value="Усть-Каменогорск">
         <option value="Костанай"><option value="Тараз">
+        <option value="Дубай" label="ОАЭ — сообщения на английском или арабском">
+        <option value="Абу-Даби" label="ОАЭ"><option value="Шарджа" label="ОАЭ"><option value="Аджман" label="ОАЭ">
+        <option value="Аль-Айн" label="ОАЭ"><option value="Рас-эль-Хайма" label="ОАЭ">
+        <option value="Доха" label="Катар"><option value="Маскат" label="Оман"><option value="Манама" label="Бахрейн">
       </datalist>
       <p class="form-error" id="finder-error" role="alert"></p>
       <p class="demo-note" id="demo-note" hidden>Демо-режим: поиск не обращается к 2ГИС и отдаёт сохранённые карточки стоматологий Алматы.</p>
@@ -196,6 +200,11 @@
           <button type="button" class="kind" id="d-kind-first" aria-pressed="true">Первое</button>
           <button type="button" class="kind" id="d-kind-followup" aria-pressed="false">Повторное</button>
         </div>
+        <div class="outreach-kinds" id="d-langs" role="group" aria-label="Язык сообщения" hidden>
+          <button type="button" class="kind" data-lang="en" aria-pressed="true">English</button>
+          <button type="button" class="kind" data-lang="ar" lang="ar" aria-pressed="false">العربية</button>
+          <button type="button" class="kind" data-lang="ru" aria-pressed="false">Русский</button>
+        </div>
       </div>
       <div class="pitch-head">
         <button class="btn btn-primary" type="button" id="d-pitch-go">Написать с разбором</button>
@@ -203,7 +212,7 @@
       </div>
       <p class="outreach-hint" id="d-out-hint"></p>
       <label class="visually-hidden" for="d-msg">Текст сообщения</label>
-      <textarea id="d-msg" rows="8" maxlength="3000"></textarea>
+      <textarea id="d-msg" rows="8" maxlength="3000" dir="auto"></textarea>
       <div class="outreach-actions">
         <a class="btn btn-primary" id="d-wa" target="_blank" rel="noopener noreferrer">Открыть в WhatsApp</a>
         <button class="btn btn-quiet" type="button" id="d-copy">Скопировать</button>

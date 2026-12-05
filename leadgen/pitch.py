@@ -16,6 +16,7 @@ import statistics
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
+from leadgen import region
 from leadgen.config import Rules
 from leadgen.models import Lead, host_of, mobile_whatsapp
 from leadgen.outreach import first_message, owner_reason
@@ -24,7 +25,8 @@ from leadgen.qualify import classify_url
 log = logging.getLogger(__name__)
 
 AI_MODEL = "claude-opus-5-5"
-_BOOKING_HOSTS = ("zapis.kz", "dikidi", "yclients", "booking", "altegio", "easyweek", "restoplace")
+_BOOKING_HOSTS = ("zapis.kz", "dikidi", "yclients", "booking", "altegio", "easyweek", "restoplace",
+                  "fresha", "vagaro", "setmore", "calendly", "sevenrooms", "eatapp", "opentable")
 _VIDEO = ("tiktok", "youtube")
 LEADERS = 3
 
@@ -74,8 +76,43 @@ def _share(part: int, total: int) -> str:
     return f"{part} из {total}"
 
 
-def comparisons(lead: dict[str, Any], market: dict[str, Any]) -> list[dict[str, str]]:
+# подписи сравнения на английском и арабском: русская подпись → (en, ar)
+_CMP: dict[str, tuple[str, str]] = {
+    "Рейтинг в 2ГИС": ("Rating on 2GIS", "التقييم على 2GIS"),
+    "Отзывов": ("Reviews", "عدد التقييمات"),
+    "Свой сайт": ("Own website", "موقع خاص"),
+    "Instagram в карточке": ("Instagram on the listing", "إنستغرام في الصفحة"),
+    "Онлайн-запись": ("Online booking", "الحجز الإلكتروني"),
+    "TikTok или YouTube": ("TikTok or YouTube", "تيك توك أو يوتيوب"),
+    "WhatsApp для клиентов": ("WhatsApp for customers", "واتساب للعملاء"),
+    "нет": ("none", "لا يوجد"),
+    "с проблемами": ("has issues", "به مشاكل"),
+    "клиенты жалуются на связь": ("customers complain they can't reach you", "العملاء يشتكون من صعوبة التواصل"),
+}
+
+
+def _translate_row(row: dict[str, str], lang: str) -> dict[str, str]:
+    i = 1 if lang == "ar" else 0
+    out = dict(row)
+    out["label"] = _CMP.get(row["label"], (row["label"],) * 2)[i]
+    out["you"] = _CMP.get(row["you"], (row["you"].replace(",", "."),) * 2)[i]
+    m = re.fullmatch(r"(?:есть у |указан у )?(\d+) из (\d+)", row["market"])
+    if m:
+        a, b = m.groups()
+        out["market"] = f"{a} من {b}" if lang == "ar" else f"{a} of {b}"
+    elif m := re.fullmatch(r"([\d,]+) в среднем", row["market"]):
+        out["market"] = (f"{m.group(1).replace(',', '.')} في المتوسط" if lang == "ar"
+                         else f"{m.group(1).replace(',', '.')} on average")
+    elif m := re.fullmatch(r"(\d+) у типичного места", row["market"]):
+        out["market"] = f"{m.group(1)} لدى المكان المعتاد" if lang == "ar" else f"{m.group(1)} at a typical place"
+    out["key"] = row["you"]  # русское значение — по нему выбирается строка для сообщения
+    return out
+
+
+def comparisons(lead: dict[str, Any], market: dict[str, Any], lang: str = "ru") -> list[dict[str, str]]:
     """Строки «вы — рынок» для отчёта: только те, где сравнение работает на продажу."""
+    if lang in region.LANGS:
+        return [_translate_row(r, lang) for r in comparisons(lead, market)]
     if not market or not market.get("places"):
         return []
     n = market["places"]
@@ -129,19 +166,55 @@ OFFERS = {
 }
 
 
-def offer(service: str) -> str:
+OFFERS_GULF: dict[str, tuple[str, str]] = {
+    "site": ("We build websites with online booking and a WhatsApp button, so customers from search "
+             "don't go to competitors.",
+             "نصمم مواقع مع حجز إلكتروني وزر واتساب حتى لا يذهب العملاء من البحث إلى المنافسين."),
+    "chatbot": ("We set up a WhatsApp bot that replies to customers in seconds, around the clock, and books them in.",
+                "نجهز روبوت واتساب يرد على العملاء خلال ثوانٍ على مدار الساعة ويحجز لهم بنفسه."),
+    "booking": ("We add online booking: customers pick a time themselves, and you never lose or mix up a booking.",
+                "نضيف الحجز الإلكتروني: يختار العميل الوقت بنفسه ولا تضيع الحجوزات أو تختلط."),
+    "reputation": ("We take care of your reviews: reply to each one, grow your rating and win back unhappy customers.",
+                   "نتولى تقييماتكم: نرد على كل تقييم ونرفع التقييم العام ونستعيد العملاء غير الراضين."),
+    "smm": ("We run your Instagram end to end: content, Reels and leads in DMs.",
+            "ندير حسابكم على إنستغرام بالكامل: محتوى وريلز وطلبات عبر الرسائل."),
+    "aivideo": ("We make AI videos for Reels and TikTok without a film crew, in a couple of days.",
+                "نصنع فيديوهات بالذكاء الاصطناعي لريلز وتيك توك بدون فريق تصوير خلال يومين."),
+    "aiads": ("We make AI video ads for targeting: more noticeable and cheaper than static banners.",
+              "نصنع إعلانات فيديو بالذكاء الاصطناعي للاستهداف: أكثر لفتاً للنظر وأرخص من الصور الثابتة."),
+    "leadparser": ("We find businesses that need your services right now, with proof from 2GIS reviews.",
+                   "نجد الأنشطة التي تحتاج خدماتكم الآن، مع دليل من تقييمات 2GIS."),
+}
+
+
+def offer(service: str, lang: str = "ru") -> str:
+    if lang in region.LANGS:
+        return OFFERS_GULF.get(service, OFFERS_GULF["site"])[1 if lang == "ar" else 0]
     return OFFERS.get(service, OFFERS["site"])
 
 
 # --- первое сообщение ---
 
-def template_message(lead: dict[str, Any], agency: str, report_url: str, market: dict[str, Any] | None) -> str:
+_REPORT_LINE = {"ru": "Собрали для вас короткий разбор: {url}", "en": "We put together a short review for you: {url}",
+                "ar": "أعددنا لكم تحليلاً قصيراً: {url}"}
+
+
+def template_message(lead: dict[str, Any], agency: str, report_url: str, market: dict[str, Any] | None,
+                     lang: str = "ru") -> str:
     """Тот же вежливый черновик под услугу (outreach), плюс сравнение с нишей и ссылка на личный разбор."""
-    tail = [_market_line(lead, market), f"Собрали для вас короткий разбор: {report_url}"]
-    return first_message(lead, agency) + "\n\n" + " ".join(t for t in tail if t)
+    tail = [_market_line(lead, market, lang), _REPORT_LINE.get(lang, _REPORT_LINE["ru"]).format(url=report_url)]
+    return first_message(lead, agency, lang) + "\n\n" + " ".join(t for t in tail if t)
 
 
-def _market_line(lead: dict[str, Any], market: dict[str, Any] | None) -> str:
+def _market_line(lead: dict[str, Any], market: dict[str, Any] | None, lang: str = "ru") -> str:
+    if lang in region.LANGS:
+        rows = [r for r in comparisons(lead, market or {}, lang) if r["key"] in ("нет", "с проблемами")]
+        if not rows:
+            return ""
+        r = rows[0]
+        if lang == "ar":
+            return f"للمقارنة: {r['label']} متوفر لدى {r['market']} من الأماكن المشابهة في مدينتكم."
+        return f"For comparison: {r['label'].lower()} — {r['market']} similar places in your city have it."
     rows = [r for r in comparisons(lead, market or {}) if r["you"] in ("нет", "с проблемами")]
     if not rows:
         return ""
@@ -156,7 +229,7 @@ def ai_available() -> bool:
     return bool(os.getenv("ANTHROPIC_API_KEY"))
 
 
-_SYSTEM = """Ты пишешь первое сообщение в WhatsApp от digital-агентства владельцу малого бизнеса в Казахстане.
+_SYSTEM = """Ты пишешь первое сообщение в WhatsApp от digital-агентства владельцу малого бизнеса ({country}).
 Правила:
 - 4–6 коротких предложений, без markdown, без эмодзи-гирлянд (максимум одно), обращение на «вы».
 - Опирайся только на факты из данных. Ничего не выдумывай: ни цифр, ни отзывов, ни гарантий.
@@ -164,6 +237,13 @@ _SYSTEM = """Ты пишешь первое сообщение в WhatsApp от 
   затем чем агентство поможет, затем ссылка на разбор ровно в том виде, как дана, и мягкий вопрос в конце.
 - Тон: живой, уважительный, без продажного пафоса и без давления.
 - Верни только текст сообщения."""
+
+_LANGUAGES = {
+    "ru": "на русском языке",
+    "kk": "на казахском языке (қазақ тілінде), ссылку не переводи",
+    "en": "на английском языке (English), вежливо и по-деловому, ссылку не меняй",
+    "ar": "на арабском языке (العربية, современный литературный), ссылку не меняй",
+}
 
 
 def ai_message(lead: dict[str, Any], agency: str, report_url: str, market: dict[str, Any] | None,
@@ -177,24 +257,26 @@ def ai_message(lead: dict[str, Any], agency: str, report_url: str, market: dict[
         except ImportError:
             return None
         client = anthropic.Anthropic(timeout=40.0, max_retries=1)
+    gulf = region.is_gulf_lead(lead)
     facts = {
         "агентство": agency,
         "бизнес": lead.get("name"), "рубрика": lead.get("category"), "город": lead.get("city"),
-        "почему лид": owner_reason(lead), "жалобы в отзывах": lead.get("pain"),
+        "почему лид": owner_reason(lead, "en" if gulf else "ru"), "жалобы в отзывах": lead.get("pain"),
         "цитаты клиентов": [q.get("quote") for q in (lead.get("pain_quotes") or [])[:3]],
         "рейтинг": lead.get("rating"), "отзывов": lead.get("reviews"),
-        "сравнение с нишей": comparisons(lead, market or {}),
-        "что предлагаем": offer(lead.get("service") or "site"),
+        "сравнение с нишей": comparisons(lead, market or {}, "en" if gulf else "ru"),
+        "что предлагаем": offer(lead.get("service") or "site", "en" if gulf else "ru"),
         "ссылка на разбор": report_url,
-        "черновик": template_message(lead, agency, report_url, market),
+        "черновик": template_message(lead, agency, report_url, market, lang if gulf else "ru"),
     }
-    language = "на казахском языке (қазақ тілінде), ссылку не переводи" if lang == "kk" else "на русском языке"
+    language = _LANGUAGES.get(lang, _LANGUAGES["ru"])
+    country = "страна Персидского залива, пиши в местной деловой манере" if gulf else "Казахстан"
     try:
         response = client.messages.create(
             model=AI_MODEL,
             max_tokens=2000,
             output_config={"effort": "low"},
-            system=_SYSTEM,
+            system=_SYSTEM.format(country=country),
             messages=[{"role": "user", "content": f"Напиши сообщение {language}. Данные:\n{facts}"}],
         )
     except Exception as e:  # сеть, ключ, лимиты — шаблон всё равно есть

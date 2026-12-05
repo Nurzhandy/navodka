@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from leadgen import outreach, pitch, segments
+from leadgen import outreach, pitch, region, segments
 from leadgen.config import Settings, load_rules, load_settings
 from leadgen.services import DEFAULT as DEFAULT_SERVICE
 from leadgen.services import SERVICES
@@ -147,7 +147,7 @@ class LeadPatch(BaseModel):
 
 
 class PitchRequest(BaseModel):
-    lang: Literal["ru", "kk"] = "ru"
+    lang: Literal["ru", "kk", "en", "ar"] | None = None  # не задан — язык по умолчанию для лида
     ai: bool = False
 
 
@@ -435,7 +435,7 @@ def create_app(
             search_id = c.execute(
                 """INSERT INTO searches (agency_id, city, niche, place_limit, status, demo, created_at, service)
                    VALUES (?, ?, ?, ?, 'queued', ?, ?, ?) RETURNING id""",
-                (agency["id"], body.city, body.niche, body.limit, int(demo), now(), body.service),
+                (agency["id"], region.search_city(body.city), body.niche, body.limit, int(demo), now(), body.service),
             ).fetchone()["id"]
         advance(db, search_id, ctx)  # запускаем Apify сразу; демо успевает целиком
         return _row(c.execute("SELECT * FROM searches WHERE id = ?", (search_id,)).fetchone(), SEARCH_FIELDS)
@@ -548,17 +548,17 @@ def create_app(
         return _lead(c.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone())
 
     @app.get("/api/leads/{lead_id}/draft")
-    def lead_draft(lead_id: int, request: Request, agency: Agency, c: DB) -> dict[str, Any]:
+    def lead_draft(lead_id: int, request: Request, agency: Agency, c: DB, lang: str | None = None) -> dict[str, Any]:
         row = c.execute("SELECT * FROM leads WHERE id = ? AND agency_id = ?", (lead_id, agency["id"])).fetchone()
         if row is None:
             raise HTTPException(404, "Лид не найден")
         lead = _lead(row)
-        data = outreach.drafts(lead, agency["name"])
+        data = outreach.drafts(lead, agency["name"], lang)  # в заливе — английский или арабский
         data["report_url"] = None
         if lead.get("report_token"):  # разбор уже собран — первое сообщение сразу со ссылкой и сравнением
-            data["report_url"] = f"{_base_url(request)}/r/{lead['report_token']}"
+            data["report_url"] = _report_url(request, lead, lead["report_token"], data["lang"])
             data["first"] = pitch.template_message(lead, agency["name"], data["report_url"],
-                                                   _market(c, row["search_id"]))
+                                                   _market(c, row["search_id"]), data["lang"])
         data["wa_number"] = pitch.wa_number(lead)
         return data
 
@@ -605,6 +605,12 @@ def create_app(
         proto = request.headers.get("x-forwarded-proto") or request.url.scheme
         return f"{proto}://{host}"
 
+    def _report_url(request: Request, lead: dict[str, Any], token: str, lang: str) -> str:
+        # язык по умолчанию для лида (английский в заливе, русский в Казахстане) — без параметра
+        default = region.message_langs(lead)[0]
+        suffix = f"?lang={lang}" if lang != default and lang in region.message_langs(lead) else ""
+        return f"{_base_url(request)}/r/{token}{suffix}"
+
     @app.post("/api/leads/{lead_id}/pitch")
     def make_pitch(lead_id: int, body: PitchRequest, request: Request, agency: Agency, c: DB) -> dict[str, Any]:
         row = c.execute("SELECT * FROM leads WHERE id = ? AND agency_id = ?", (lead_id, agency["id"])).fetchone()
@@ -618,15 +624,18 @@ def create_app(
             token = c.execute("SELECT report_token FROM leads WHERE id = ?", (lead_id,)).fetchone()["report_token"]
         lead = _lead(c.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone())
         market = _market(c, row["search_id"])
-        url = f"{_base_url(request)}/r/{token}"
+        gulf = region.is_gulf_lead(lead)
+        # в заливе пишем по-английски или по-арабски; казахский там не к месту, и наоборот
+        lang = region.pick_lang(lead, body.lang) if gulf or body.lang in region.LANGS else (body.lang or "ru")
+        url = _report_url(request, lead, token, lang)
         text = None
-        if body.ai or body.lang == "kk":
-            text = pitch.ai_message(lead, agency["name"], url, market, lang=body.lang, client=ai_client)
+        if body.ai or lang == "kk":
+            text = pitch.ai_message(lead, agency["name"], url, market, lang=lang, client=ai_client)
         used_ai = text is not None
         if text is None:
-            text = pitch.template_message(lead, agency["name"], url, market)
+            text = pitch.template_message(lead, agency["name"], url, market, lang if gulf else "ru")
         number = pitch.wa_number(lead)
-        return {"text": text, "ai": used_ai, "report_url": url, "wa_number": number,
+        return {"text": text, "ai": used_ai, "report_url": url, "wa_number": number, "lang": lang,
                 "wa_url": pitch.wa_link(number, text), "lead": lead}
 
     def _by_token(c: Conn, token: str) -> Any:
@@ -635,7 +644,7 @@ def create_app(
         return c.execute("SELECT * FROM leads WHERE report_token = ?", (token,)).fetchone()
 
     @app.get("/r/{token}", include_in_schema=False)
-    def show_report(token: str, request: Request, c: DB,
+    def show_report(token: str, request: Request, c: DB, lang: str | None = None,
                     navodka_sid: Annotated[str | None, Cookie()] = None) -> HTMLResponse:
         row = _by_token(c, token)
         if row is None:
@@ -648,7 +657,8 @@ def create_app(
                 c.execute("UPDATE leads SET report_views = report_views + 1, report_seen_at = ? WHERE id = ?",
                           (now(), row["id"]))
         agency_name = c.execute("SELECT name FROM agencies WHERE id = ?", (row["agency_id"],)).fetchone()["name"]
-        html = report.render(_lead(row), agency_name, _market(c, row["search_id"]), token)
+        lead = _lead(row)
+        html = report.render(lead, agency_name, _market(c, row["search_id"]), token, region.pick_lang(lead, lang))
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
     @app.post("/r/{token}/interest", status_code=204)

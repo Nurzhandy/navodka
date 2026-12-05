@@ -16,7 +16,10 @@ def _diagnostic_code(item: dict[str, Any]) -> str | None:
 
 def fetch_places(client: Any, actor_id: str, city: str, niche: str, limit: int) -> list[dict[str, Any]]:
     # locale не передаём: с "ru_RU" актор не находит казахстанские места (проверено пробным запуском)
-    run_input = {"searchQueries": [niche], "city": city, "maxItems": limit}
+    from leadgen.region import queries_for, search_city
+
+    city = search_city(city)  # «Дубай» → «Dubai»: в заливе 2ГИС понимает английские названия
+    run_input = {"searchQueries": queries_for([niche], city), "city": city, "maxItems": limit}
     try:
         # max_items ограничивает оплату на стороне платформы, даже если актор проигнорирует maxItems
         run = client.actor(actor_id).call(run_input=run_input, max_items=limit)

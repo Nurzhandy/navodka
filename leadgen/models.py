@@ -58,8 +58,31 @@ def host_matches(host: str | None, domain: str) -> bool:
     return host is not None and (host == domain or host.endswith("." + domain))
 
 
+# код страны → (длина номера без кода, первые цифры мобильных)
+GULF_MOBILE: dict[str, tuple[int, tuple[str, ...]]] = {
+    "971": (9, ("5",)),  # ОАЭ: 05x xxx xxxx
+    "974": (8, ("3", "5", "6", "7")),  # Катар
+    "968": (8, ("7", "9")),  # Оман
+    "973": (8, ("3", "6")),  # Бахрейн
+    "966": (9, ("5",)),  # Саудовская Аравия
+    "965": (8, ("5", "6", "9")),  # Кувейт
+}
+
+
+def gulf_mobile(digits: str) -> str | None:
+    """Только цифры международного номера → он же, если это мобильный в стране залива."""
+    digits = digits[2:] if digits.startswith("00") else digits
+    for code, (length, prefixes) in GULF_MOBILE.items():
+        rest = digits[len(code):]
+        if digits.startswith(code) and len(rest) == length and rest.startswith(prefixes):
+            return digits
+    return None
+
+
 def mobile_whatsapp(phone: str) -> str | None:
     digits = re.sub(r"\D", "", phone or "")
+    if gulf := gulf_mobile(digits):
+        return f"https://wa.me/{gulf}"
     if len(digits) == 11 and digits.startswith("8"):
         digits = "7" + digits[1:]
     # мобильные коды КЗ: 70x, 74x, 75x, 76x, 77x; городские — 71x, 72x (727 Алматы, 7172 Астана)

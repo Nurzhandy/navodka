@@ -92,8 +92,9 @@ class ApifyPlaces:
 
     def start(self, city: str, niche: str, limit: int) -> str:
         # locale не передаём: с "ru_RU" актор не находит казахстанские места (см. twogis_apify.py)
-        run_input: dict[str, Any] = {"searchQueries": segments.queries(niche), "city": city, "maxItems": limit}
-        if per_query := segments.per_query(niche, limit):
+        run_input: dict[str, Any] = {"searchQueries": segments.queries(niche, city), "city": city,
+                                     "maxItems": limit}
+        if per_query := segments.per_query(niche, limit, city):
             run_input["maxItemsPerQuery"] = per_query
         return self.actor.start(run_input, limit, max_usd=limit / 1000 * self.price * 1.5 + 0.05)
 
